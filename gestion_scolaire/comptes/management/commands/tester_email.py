@@ -55,13 +55,15 @@ class Command(BaseCommand):
         }
 
         try:
-            _envoyer_email_html(
+            envoye, erreur = _envoyer_email_html(
                 gabarit="comptes/emails/test_email.html",
                 contexte=contexte,
                 sujet=sujet,
                 texte_brut=texte_brut,
                 destinataire=destinataire,
             )
+            if not envoye:
+                raise RuntimeError(erreur)
             self.stdout.write(self.style.SUCCESS(f"SUCCES : Email HTML officiel envoye avec succes a {destinataire} !"))
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"ERREUR lors de l'envoi de l'email : {e}"))

@@ -1,6 +1,5 @@
 // src/pages/MonCompte.jsx
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
 import { changerMotDePasse } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 
@@ -42,7 +41,7 @@ export default function MonCompte({ token, utilisateur, onNouveauToken }) {
       </div>
       <div className="mag-card react-fade-in" style={{ maxWidth: "480px", padding: "1.25rem" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "0.35rem" }}>
-          <KeyRound size={18} aria-hidden="true" /> <span>Changer mon mot de passe</span>
+          <span>Changer mon mot de passe</span>
         </div>
         <p style={{ color: "var(--ink-600)", fontSize: "0.85rem", margin: "0 0 1rem" }}>
           Compte : {utilisateur}. Utilisez au moins 8 caractères, avec des lettres et des chiffres.

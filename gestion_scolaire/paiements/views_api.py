@@ -35,9 +35,9 @@ class PaiementViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         if hasattr(utilisateur, "administrateur"):
-            return Paiement.objects.all()
+            return Paiement.objects.select_related("eleve")
         if hasattr(utilisateur, "parent"):
-            return Paiement.objects.filter(eleve__in=utilisateur.parent.eleves.all())
+            return Paiement.objects.select_related("eleve").filter(eleve__in=utilisateur.parent.eleves.all())
         return Paiement.objects.none()
 
     def _verifier_administrateur(self):
@@ -165,11 +165,11 @@ def situation_financiere(request, classe_id):
 
     classe = get_object_or_404(Classe, pk=classe_id)
     frais_par_tranche = {f.tranche: f.montant_du for f in FraisScolarite.objects.filter(classe=classe)}
-    eleves = Eleve.objects.filter(classe=classe).order_by("nom", "prenom")
+    eleves = Eleve.objects.filter(classe=classe).order_by("nom", "prenom").prefetch_related("paiements")
 
     lignes = []
     for eleve in eleves:
-        paiements_eleve = Paiement.objects.filter(eleve=eleve)
+        paiements_eleve = eleve.paiements.all()
         detail_tranches = []
         total_du = Decimal("0")
         total_paye = Decimal("0")

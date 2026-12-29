@@ -98,18 +98,18 @@ class NoteViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         if hasattr(utilisateur, "administrateur"):
-            return Note.objects.all()
+            return Note.objects.select_related("eleve", "matiere")
         if hasattr(utilisateur, "enseignant"):
             # Un enseignant ne doit voir que les notes de SES classes, dans
             # UNE de ses matieres. Filtrer uniquement par matiere ne suffit
             # pas : si un collegue enseigne la meme matiere dans une autre
             # classe, un simple filtre "matiere" exposerait ses notes aussi.
-            return Note.objects.filter(
+            return Note.objects.select_related("eleve", "matiere").filter(
                 matiere__in=utilisateur.enseignant.matieres.all(),
                 eleve__classe__in=utilisateur.enseignant.classes.all(),
             )
         if hasattr(utilisateur, "parent"):
-            return Note.objects.filter(eleve__in=utilisateur.parent.eleves.all())
+            return Note.objects.select_related("eleve", "matiere").filter(eleve__in=utilisateur.parent.eleves.all())
         return Note.objects.none()
 
     def _verifier_periode_ouverte(self, trimestre, utilisateur):
@@ -175,11 +175,11 @@ class AbsenceViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         if hasattr(utilisateur, "administrateur"):
-            return Absence.objects.all()
+            return Absence.objects.select_related("eleve")
         if hasattr(utilisateur, "enseignant"):
-            return Absence.objects.filter(eleve__classe__in=utilisateur.enseignant.classes.all())
+            return Absence.objects.select_related("eleve").filter(eleve__classe__in=utilisateur.enseignant.classes.all())
         if hasattr(utilisateur, "parent"):
-            return Absence.objects.filter(eleve__in=utilisateur.parent.eleves.all())
+            return Absence.objects.select_related("eleve").filter(eleve__in=utilisateur.parent.eleves.all())
         return Absence.objects.none()
 
     def _verifier_enseignant_ou_administrateur(self, utilisateur):
@@ -224,11 +224,11 @@ class ObservationViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         if hasattr(utilisateur, "administrateur"):
-            return Observation.objects.all()
+            return Observation.objects.select_related("eleve", "enseignant")
         if hasattr(utilisateur, "enseignant"):
-            return Observation.objects.filter(eleve__classe__in=utilisateur.enseignant.classes.all())
+            return Observation.objects.select_related("eleve", "enseignant").filter(eleve__classe__in=utilisateur.enseignant.classes.all())
         if hasattr(utilisateur, "parent"):
-            return Observation.objects.filter(eleve__in=utilisateur.parent.eleves.all(), visible_parent=True)
+            return Observation.objects.select_related("eleve", "enseignant").filter(eleve__in=utilisateur.parent.eleves.all(), visible_parent=True)
         return Observation.objects.none()
 
     def _verifier_perimetre_enseignant(self, utilisateur, eleve):
@@ -267,13 +267,13 @@ class BulletinViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
             or utilisateur.is_staff
             or getattr(utilisateur, "role", "") == "administrateur"
         ):
-            return Bulletin.objects.all().order_by("-date_generation", "-pk")
+            return Bulletin.objects.select_related("eleve").order_by("-date_generation", "-pk")
         if hasattr(utilisateur, "enseignant"):
-            return Bulletin.objects.filter(
+            return Bulletin.objects.select_related("eleve").filter(
                 eleve__classe__in=utilisateur.enseignant.classes.all()
             ).order_by("-date_generation", "-pk")
         if hasattr(utilisateur, "parent"):
-            return Bulletin.objects.filter(
+            return Bulletin.objects.select_related("eleve").filter(
                 eleve__in=utilisateur.parent.eleves.all()
             ).order_by("-date_generation", "-pk")
         return Bulletin.objects.none()
@@ -511,37 +511,47 @@ def suivi_saisie_notes(request):
         trimestre = 1
 
     from comptes.models import Parametres
-    from django.db.models import Avg
+    from django.db.models import Avg, Count, Q
 
     parametres = Parametres.charger()
     champ_verrou = f"notes_verrouillees_t{trimestre}"
     est_verrouille = getattr(parametres, champ_verrou, False) if parametres else False
 
+    # Un seul calcul groupe pour toute l'ecole, plutot que plusieurs requetes
+    # par enseignant, classe et matiere.
+    effectifs = dict(
+        Eleve.objects.filter(classe__isnull=False).order_by().values_list("classe").annotate(Count("pk"))
+    )
+    bilan_notes = {
+        (ligne["eleve__classe"], ligne["matiere"]): ligne
+        for ligne in Note.objects.filter(trimestre=trimestre).order_by().values("eleve__classe", "matiere").annotate(
+            total=Count("pk"),
+            avec_note=Count("eleve", distinct=True),
+            avec_compo=Count("eleve", distinct=True, filter=Q(type_evaluation="composition")),
+            avec_devoir=Count("eleve", distinct=True, filter=Q(type_evaluation="devoir")),
+            reussies=Count("pk", filter=Q(valeur__gte=10)),
+            moyenne=Avg("valeur"),
+        )
+    }
+
     resultats = []
-    for enseignant in Enseignant.objects.all().order_by("username"):
+    for enseignant in Enseignant.objects.prefetch_related("classes", "matieres").order_by("username"):
         for classe in enseignant.classes.all():
-            total_eleves = Eleve.objects.filter(classe=classe).count()
+            total_eleves = effectifs.get(classe.id, 0)
             if total_eleves == 0:
                 continue
             for matiere in enseignant.matieres.all():
-                notes_qs = Note.objects.filter(
-                    eleve__classe=classe,
-                    matiere=matiere,
-                    trimestre=trimestre,
-                )
-                eleves_avec_note = notes_qs.values_list("eleve_id", flat=True).distinct().count()
-                eleves_avec_compo = notes_qs.filter(type_evaluation="composition").values_list("eleve_id", flat=True).distinct().count()
-                eleves_avec_devoir = notes_qs.filter(type_evaluation="devoir").values_list("eleve_id", flat=True).distinct().count()
-                total_notes = notes_qs.count()
+                bilan = bilan_notes.get((classe.id, matiere.id), {})
+                eleves_avec_note = bilan.get("avec_note", 0)
+                eleves_avec_compo = bilan.get("avec_compo", 0)
+                eleves_avec_devoir = bilan.get("avec_devoir", 0)
+                total_notes = bilan.get("total", 0)
 
                 moyenne = None
                 taux_reussite = None
                 if total_notes > 0:
-                    moyenne_val = notes_qs.aggregate(Avg("valeur"))["valeur__avg"]
-                    if moyenne_val is not None:
-                        moyenne = round(float(moyenne_val), 2)
-                    notes_reussies = notes_qs.filter(valeur__gte=10).count()
-                    taux_reussite = round((notes_reussies / total_notes) * 100, 1)
+                    moyenne = round(float(bilan["moyenne"]), 2)
+                    taux_reussite = round((bilan["reussies"] / total_notes) * 100, 1)
 
                 if eleves_avec_note == 0:
                     statut = "pas_commence"

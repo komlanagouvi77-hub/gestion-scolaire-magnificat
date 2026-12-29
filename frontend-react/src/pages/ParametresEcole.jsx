@@ -4,7 +4,7 @@ import { obtenirParametres, modifierParametres, modifierParametresAvecLogo, tele
 import { Alerte } from "../components/Widgets.jsx";
 import LogoEcole from "../components/LogoEcole.jsx";
 import Spinner from "../components/Spinner.jsx";
-import { Building2, DatabaseBackup, GraduationCap, Stamp } from "lucide-react";
+import { Building2, GraduationCap } from "lucide-react";
 
 export default function ParametresEcole({ token, onEnregistre }) {
   const [donnees, setDonnees] = useState(null);
@@ -474,7 +474,7 @@ export default function ParametresEcole({ token, onEnregistre }) {
           <div className="mag-grid-2col-equal react-fade-in" style={{ marginTop: "1.25rem" }}>
             <div className="mag-card" style={{ padding: "1.25rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "1rem" }}>
-                <DatabaseBackup size={18} aria-hidden="true" /> <span>Sauvegarde des données</span>
+                <span>Sauvegarde des données</span>
               </div>
               <p style={{ fontSize: "0.88rem", color: "var(--ink-600)", marginTop: 0 }}>
                 Téléchargez chaque semaine une copie complète : élèves, notes, paiements, comptes et photos.
@@ -489,7 +489,7 @@ export default function ParametresEcole({ token, onEnregistre }) {
 
             <div className="mag-card" style={{ padding: "1.25rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "1rem" }}>
-                <Stamp size={18} aria-hidden="true" /> <span>Cachet et signature</span>
+                <span>Cachet et signature</span>
               </div>
               <p style={{ fontSize: "0.88rem", color: "var(--ink-600)", marginTop: 0 }}>
                 Le cachet, la signature et le nom du signataire imprimés sur les bulletins et les reçus se règlent dans

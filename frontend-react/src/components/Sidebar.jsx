@@ -4,7 +4,7 @@ import LogoEcole from "./LogoEcole.jsx";
 import {
   IconeGrille, IconeEleves, IconeCasquette, IconeCalendrier, IconeCarnet,
   IconePresseCahier, IconeMedaille, IconeUserX, IconeDossier, IconeCarte,
-  IconeCle, IconePersonne, IconeHorloge, IconeEngrenage, IconeAnnonce,
+  IconePersonne, IconeHorloge, IconeEngrenage, IconeAnnonce,
   IconeImport, IconeDeconnexion, IconeFleche,
 } from "./IconesSidebar.jsx";
 
@@ -40,7 +40,7 @@ const SECTIONS_NAV = [
       { cle: "situation-financiere", label: "Situation financière", icone: IconeCarte },
       { cle: "conges", label: "Congés", icone: IconeHorloge },
       { cle: "annonces", label: "Annonces", icone: IconeAnnonce },
-      { cle: "demandes-acces", label: "Demandes d'accès", icone: IconeCle },
+      { cle: "demandes-acces", label: "Demandes d'accès", icone: IconeDossier },
       { cle: "import", label: "Import élèves", icone: IconeImport },
       { cle: "parametres", label: "Paramètres", icone: IconeEngrenage },
     ],
@@ -163,7 +163,7 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, annee
           aria-label={replie ? "Mon compte" : undefined}
           aria-current={pageActive === "mon-compte" ? "page" : undefined}
         >
-          <span className="react-nav-icone"><IconeCle /></span>
+          <span className="react-nav-icone"><IconePersonne /></span>
           {!replie ? "Mon compte" : null}
         </button>
         <button

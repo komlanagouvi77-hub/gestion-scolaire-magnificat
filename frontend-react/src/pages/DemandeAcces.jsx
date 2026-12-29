@@ -90,16 +90,6 @@ function IconeBouclier() {
   );
 }
 
-function IconeCle() {
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2">
-      <circle cx="7.5" cy="15.5" r="4.5"></circle>
-      <path d="m21 3-9.5 9.5"></path>
-      <path d="m15.5 7.5 3 3"></path>
-    </svg>
-  );
-}
-
 function IconeDocument() {
   return (
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2">

@@ -25,12 +25,12 @@ class AnnonceViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         if hasattr(utilisateur, "administrateur"):
-            return Annonce.objects.all()
+            return Annonce.objects.select_related("auteur")
         if hasattr(utilisateur, "enseignant"):
-            return Annonce.objects.filter(destinataires__in=["tous", "enseignants"])
+            return Annonce.objects.select_related("auteur").filter(destinataires__in=["tous", "enseignants"])
         if hasattr(utilisateur, "parent"):
-            return Annonce.objects.filter(destinataires__in=["tous", "parents"])
-        return Annonce.objects.filter(destinataires="tous")
+            return Annonce.objects.select_related("auteur").filter(destinataires__in=["tous", "parents"])
+        return Annonce.objects.select_related("auteur").filter(destinataires="tous")
 
     def perform_create(self, serializer):
         if not hasattr(self.request.user, "administrateur"):
@@ -87,7 +87,7 @@ class MessageViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         utilisateur = self.request.user
         from django.db.models import Q
-        return Message.objects.filter(Q(expediteur=utilisateur) | Q(destinataire=utilisateur))
+        return Message.objects.select_related("expediteur").filter(Q(expediteur=utilisateur) | Q(destinataire=utilisateur))
 
     def perform_create(self, serializer):
         from .views import _correspondants_possibles

@@ -1273,3 +1273,100 @@ class PagesDjangoClassiquesTests(TestCase):
         self.client.force_login(creer_jeu_de_donnees()["admin"])
         for nom in ("scolarite:importer_eleves", "scolarite:telecharger_gabarit_eleves"):
             self.assertRedirects(self.client.get(reverse(nom)), "/app/#/import", fetch_redirect_response=False)
+
+
+class NombreDeRequetesTests(TestCase):
+    """
+    Une liste ne doit pas couter plus de requetes quand elle s'allonge :
+    sinon l'application ralentit au fil de l'annee scolaire.
+    """
+
+    LISTES = [
+        "eleves", "notes", "absences", "observations", "bulletins", "paiements",
+        "annonces", "messages", "enseignants", "parents", "conges", "cours",
+    ]
+
+    def setUp(self):
+        self.donnees = creer_jeu_de_donnees()
+        self.client = APIClient()
+        self.client.force_authenticate(self.donnees["admin"])
+        self.numero = 0
+
+    def _ajouter(self, combien):
+        from datetime import date, time
+
+        from communication.models import Annonce, Message
+        from comptes.models import DemandeConge
+        from paiements.models import Paiement
+        from .models import Cours, Observation
+
+        d = self.donnees
+        for _ in range(combien):
+            self.numero += 1
+            n = self.numero
+            classe = Classe.objects.create(nom=f"Classe {n}", niveau="6e", annee_scolaire="2026-2027")
+            matiere = Matiere.objects.create(nom=f"Matiere {n}", coefficient=1)
+            eleve = Eleve.objects.create(
+                matricule=f"R{n}", nom=f"Nom{n}", prenom="P", date_naissance="2012-01-01", sexe="M", classe=classe,
+            )
+            prof = Enseignant.objects.create(username=f"prof_r{n}")
+            prof.classes.add(classe)
+            prof.matieres.add(matiere)
+            Parent.objects.create(username=f"parent_r{n}").eleves.add(eleve)
+            Note.objects.create(eleve=eleve, matiere=matiere, enseignant=prof, valeur=12, trimestre=1)
+            Absence.objects.create(eleve=eleve, date=date(2026, 10, 1))
+            Observation.objects.create(eleve=eleve, enseignant=prof, contenu="Bien")
+            Bulletin.objects.create(eleve=eleve, trimestre=1, moyenne_generale=12)
+            Paiement.objects.create(
+                eleve=eleve, tranche=1, montant=1000, mode_paiement="especes", annee_scolaire="2026-2027",
+            )
+            Annonce.objects.create(titre="A", contenu="B", auteur=prof)
+            Message.objects.create(expediteur=prof, destinataire=d["admin"], eleve=eleve, contenu="Bonjour")
+            DemandeConge.objects.create(
+                demandeur=prof, date_debut=date(2026, 11, 1), date_fin=date(2026, 11, 2), motif="M",
+            )
+            Cours.objects.create(
+                classe=classe, matiere=matiere, enseignant=prof, jour="lundi",
+                heure_debut=time(8), heure_fin=time(9),
+            )
+
+    def _compter(self, url):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as requetes:
+            reponse = self.client.get(url)
+        self.assertEqual(reponse.status_code, 200, url)
+        corps = reponse.json()
+        return len(requetes), len(corps["results"] if isinstance(corps, dict) else corps)
+
+    def test_le_nombre_de_requetes_ne_depend_pas_du_nombre_de_lignes(self):
+        urls = [f"/api/{nom}/" for nom in self.LISTES] + ["/api/suivi-saisie/?trimestre=1"]
+        self._ajouter(2)
+        for url in urls:  # premier passage : reglages crees a la demande
+            self._compter(url)
+        avant = {url: self._compter(url) for url in urls}
+        self._ajouter(6)
+        for url in urls:
+            with self.subTest(url=url):
+                requetes, lignes = self._compter(url)
+                self.assertEqual(lignes, avant[url][1] + 6)
+                self.assertEqual(requetes, avant[url][0])
+
+    def test_suivi_saisie_calcule_les_bons_chiffres(self):
+        d = self.donnees
+        second = Eleve.objects.create(
+            matricule="EL002", nom="Afi", prenom="K", date_naissance="2012-01-01", sexe="F", classe=d["classe"],
+        )
+        Note.objects.create(eleve=d["eleve"], matiere=d["maths"], valeur=15, trimestre=1, type_evaluation="devoir")
+        Note.objects.create(eleve=d["eleve"], matiere=d["maths"], valeur=5, trimestre=1, type_evaluation="composition")
+        # Ne doivent pas compter : autre trimestre, autre matiere.
+        Note.objects.create(eleve=second, matiere=d["maths"], valeur=20, trimestre=2)
+        Note.objects.create(eleve=second, matiere=d["francais"], valeur=20, trimestre=1)
+        (ligne,) = self.client.get("/api/suivi-saisie/?trimestre=1").json()
+        self.assertEqual(
+            (ligne["total_eleves"], ligne["eleves_avec_note"], ligne["eleves_avec_compo"], ligne["eleves_avec_devoir"]),
+            (2, 1, 1, 1),
+        )
+        self.assertEqual((ligne["moyenne_matiere"], ligne["taux_reussite_pct"]), (10.0, 50.0))
+        self.assertEqual((ligne["pct_progression"], ligne["statut"]), (50, "en_cours"))

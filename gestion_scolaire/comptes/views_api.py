@@ -339,7 +339,7 @@ class EnseignantViewSet(viewsets.ModelViewSet):
     comptes utilisateurs, donc pas de lecture publique.
     """
 
-    queryset = Enseignant.objects.all().order_by("last_name", "first_name", "username")
+    queryset = Enseignant.objects.prefetch_related("matieres", "classes").order_by("last_name", "first_name", "username")
     serializer_class = EnseignantSerializer
     permission_classes = [IsAuthenticated]
 
@@ -371,7 +371,7 @@ class EnseignantViewSet(viewsets.ModelViewSet):
 class ParentViewSet(viewsets.ModelViewSet):
     """Gestion des comptes Parent depuis l'API, entierement reserve a l'Administrateur."""
 
-    queryset = Parent.objects.all().order_by("last_name", "first_name", "username")
+    queryset = Parent.objects.prefetch_related("eleves").order_by("last_name", "first_name", "username")
     serializer_class = ParentSerializer
     permission_classes = [IsAuthenticated]
 
@@ -416,7 +416,7 @@ class DemandeCongeViewSet(viewsets.ModelViewSet):
         if hasattr(utilisateur, "administrateur"):
             return DemandeConge.objects.select_related("demandeur", "traite_par").all().order_by("-date_demande")
         if hasattr(utilisateur, "enseignant"):
-            return DemandeConge.objects.filter(demandeur=utilisateur).order_by("-date_demande")
+            return DemandeConge.objects.select_related("demandeur", "traite_par").filter(demandeur=utilisateur).order_by("-date_demande")
         return DemandeConge.objects.none()
 
     def perform_create(self, serializer):

@@ -517,7 +517,6 @@ function magnificat_site_vitrine_shortcode($atts) {
             <div class="mag-hero-bg-overlay"></div>
             <div class="mag-hero-in">
                 <div class="mag-hero-badge">
-                    <span class="mag-badge-star">★</span>
                     <span>ÉTABLISSEMENT D'EXCELLENCE HOMOLOGUÉ • LOMÉ, TOGO</span>
                 </div>
                 <h1 class="mag-hero-titre">

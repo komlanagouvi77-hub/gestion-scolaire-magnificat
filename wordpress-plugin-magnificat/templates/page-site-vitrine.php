@@ -86,7 +86,6 @@ wp_enqueue_script('magnificat-connect-script');
     <div class="mag-hero-bg-overlay"></div>
     <div class="mag-hero-in">
       <div class="mag-hero-badge">
-        <span class="mag-badge-star">★</span>
         <span>ÉTABLISSEMENT D'EXCELLENCE HOMOLOGUÉ • LOMÉ, TOGO</span>
       </div>
       <h1 class="mag-hero-titre">
