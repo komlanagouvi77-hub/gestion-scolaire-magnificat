@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Demandes d'acces{% endblock %}
+{% block titre %}Demandes d'accès{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Administration</span> Demandes d'acces</div>
+<div class="mag-page-title"><span class="eyebrow">Administration</span> Demandes d'accès</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -25,13 +25,13 @@
                     <div class="mag-personne-sous">{{ demande.username_souhaite }} — <span class="mag-badge">{{ demande.get_type_compte_display }}</span></div>
                 </div>
             </div>
-            <p style="font-size:0.85rem;color:var(--ink-600);margin:0.2rem 0;">Email : {{ demande.email|default:"-" }} · Telephone : {{ demande.telephone|default:"-" }}</p>
+            <p style="font-size:0.85rem;color:var(--ink-600);margin:0.2rem 0;">Email : {{ demande.email|default:"-" }} · Téléphone : {{ demande.telephone|default:"-" }}</p>
             {% if demande.type_compte == "enseignant" %}
-            <p style="font-size:0.85rem;color:var(--ink-600);margin:0.2rem 0;">Specialite : {{ demande.specialite|default:"-" }}</p>
+            <p style="font-size:0.85rem;color:var(--ink-600);margin:0.2rem 0;">Spécialité : {{ demande.specialite|default:"-" }}</p>
             {% else %}
             <p style="font-size:0.85rem;color:var(--ink-600);margin:0.2rem 0;">Profession : {{ demande.profession|default:"-" }} · Enfants declares (matricules) : {{ demande.matricules_enfants|default:"-" }}</p>
             {% endif %}
-            <p style="font-size:0.78rem;color:var(--ink-600);margin:0.2rem 0;">Recue le {{ demande.date_demande|date:"d/m/Y a H:i" }}</p>
+            <p style="font-size:0.78rem;color:var(--ink-600);margin:0.2rem 0;">Reçue le {{ demande.date_demande|date:"d/m/Y à H:i" }}</p>
         </div>
         <div style="display:flex;gap:0.6rem;flex-shrink:0;">
             <form method="post" onsubmit="return confirm('Approuver cette demande et creer le compte ?');">

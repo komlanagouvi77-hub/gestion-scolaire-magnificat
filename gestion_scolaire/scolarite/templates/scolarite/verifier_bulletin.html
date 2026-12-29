@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
@@ -218,11 +218,20 @@
 <body>
     <div class="cert-container">
         <div class="cert-header">
-            <div class="school-badge">M</div>
+            <div class="school-badge"><img src="{% static 'img/logo-ecole-defaut.png' %}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%;"></div>
             <h1 class="school-title">Complexe Scolaire Magnificat</h1>
             <div class="school-subtitle">C P L MAGNIFICAT &bull; TRUST & OBEY</div>
         </div>
 
+        {% if code_requis %}
+        <div class="cert-body">
+            <div class="student-hero">
+                <div class="student-label">Code de vérification requis</div>
+                <p style="margin-top: 8px; font-size: 14px;">Pour protéger les données des élèves, scannez le QR Code du bulletin ou saisissez son numéro certifié complet.</p>
+                <p style="margin-top: 8px; font-size: 13px; color: #475569;">Votre bulletin est ancien et ne comporte pas de code ? Demandez à l'établissement une version à jour.</p>
+            </div>
+        </div>
+        {% else %}
         <div class="cert-status">
             <div class="status-icon">&check;</div>
             <div class="status-text">
@@ -247,7 +256,7 @@
                     <div class="label">Rang dans la classe</div>
                     <div class="value">
                         {% if bulletin.rang == 1 %}1er{% else %}{{ bulletin.rang }}e{% endif %}
-                        <span style="font-size: 12px; font-weight: normal; color: #64748B;">/ {{ stats.total_classes|default:stats.effectif }}</span>
+                        <span style="font-size: 12px; font-weight: normal; color: #64748B;">/ {{ stats.effectif }}</span>
                     </div>
                 </div>
                 <div class="data-card">
@@ -284,9 +293,11 @@
             </div>
         </div>
 
+        {% endif %}
+
         <div class="cert-footer">
             <div>Établissement Scolaire Privé &bull; 08 BP 80213 Lomé 08 &bull; Tél: (+228) 92 19 02 56 / 92 63 55 85</div>
-            <div class="cert-hash">ID CERTIFICAT : MAG-{{ bulletin.id }}-{{ bulletin.eleve.matricule }}-{{ bulletin.trimestre }}</div>
+            {% if not code_requis %}<div class="cert-hash">N° CERTIFIÉ : {{ bulletin.numero_certifie }}</div>{% endif %}
         </div>
     </div>
 </body>

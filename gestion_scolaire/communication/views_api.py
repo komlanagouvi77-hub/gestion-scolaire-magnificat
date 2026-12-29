@@ -111,8 +111,21 @@ class MessageViewSet(viewsets.ModelViewSet):
         if destinataire.pk not in correspondants.values_list("pk", flat=True):
             raise PermissionDenied("Vous ne pouvez pas ecrire a ce destinataire.")
         if eleve.pk not in eleves.values_list("pk", flat=True):
-            raise PermissionDenied("Cet eleve n'est pas dans votre perimetre.")
+            raise PermissionDenied("Cet élève n'est pas dans votre périmètre.")
         serializer.save(expediteur=utilisateur)
+
+    def perform_update(self, serializer):
+        """Un message envoye est definitif : seul son destinataire peut le marquer comme lu."""
+        if serializer.instance.destinataire_id != self.request.user.pk:
+            raise PermissionDenied("Un message envoyé ne peut plus être modifié.")
+        if set(serializer.validated_data) - {"lu"}:
+            raise PermissionDenied("Vous pouvez seulement marquer ce message comme lu.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.expediteur_id != self.request.user.pk:
+            raise PermissionDenied("Seul l'expediteur peut supprimer ce message.")
+        instance.delete()
 
 
 @extend_schema(responses=inline_serializer(name="CorrespondantsMessagerie", fields={
@@ -143,7 +156,7 @@ def correspondants_messagerie(request):
 
     utilisateur = request.user
     if not (hasattr(utilisateur, "parent") or hasattr(utilisateur, "enseignant")):
-        return Response({"detail": "Reserve aux enseignants et aux parents."}, status=403)
+        return Response({"detail": "Réservé aux enseignants et aux parents."}, status=403)
 
     correspondants, eleves = _correspondants_possibles(utilisateur)
     return Response({

@@ -37,4 +37,11 @@ services:
         value: "komlanagouvi77@gmail.com"
       - key: DEFAULT_FROM_EMAIL
         value: "Complexe Scolaire Magnificat <komlanagouvi77@gmail.com>"
+      # Mot de passe du compte "admin" (obligatoire tant que l'ancien mot de passe public est utilise)
+      - key: ADMIN_PASSWORD
+        sync: false
+      # "True" = paiements simules, aucun argent ne circule (soutenance uniquement)
+      - key: PAIEMENT_MODE_DEMO
+        value: "False"
+      # Contient EMAIL_HOST_PASSWORD, cles PayGate/FedaPay...
       - fromGroup: magnificat-secrets

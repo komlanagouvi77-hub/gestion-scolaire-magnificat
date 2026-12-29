@@ -382,7 +382,7 @@ function magnificat_statistiques_shortcode($atts) {
             <div class="mag-stat-libelle">Enseignants Qualifiés</div>
         </div>
         <div class="mag-stat-col">
-            <div class="mag-stat-chiffre" id="mag-stat-reussite">98.5%</div>
+            <div class="mag-stat-chiffre" id="mag-stat-reussite">—</div>
             <div class="mag-stat-libelle">Taux de Réussite Académique</div>
         </div>
     </div>
@@ -406,20 +406,11 @@ function magnificat_verifier_bulletin_shortcode($atts) {
     <div class="mag-verifier-widget">
         <span class="mag-badge-officiel" style="margin-bottom:8px;">Contrôle Documentaire Officiel</span>
         <h4>Vérification d'Authenticité d'un Bulletin Officiel</h4>
-        <p>Saisissez le numéro d'identification unique figurant sous le QR Code officiel du bulletin pour attester de sa conformité en direct.</p>
+        <p>Saisissez le numéro certifié complet (code compris) figurant sous le QR Code officiel du bulletin pour attester de sa conformité en direct.</p>
         <form id="mag-form-verifier-bulletin" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
-            <input type="number" id="mag_id_bulletin" class="mag-input" placeholder="Exemple : 1" style="max-width:180px;" required />
+            <input type="text" id="mag_id_bulletin" class="mag-input" placeholder="Exemple : 12-ABCDEFGHJK" autocomplete="off" style="max-width:240px;" required />
             <button type="submit" id="mag-btn-verifier" class="mag-btn-principal">Vérifier l'Authenticité</button>
         </form>
-        <div style="font-size:12px; color:#94A3B8; margin-top:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>Exemples rapides :</span>
-            <button type="button" onclick="document.getElementById('mag_id_bulletin').value='1'; document.getElementById('mag-form-verifier-bulletin').dispatchEvent(new Event('submit'));" class="mag-badge" style="background:#DCFCE7; color:#15803D; border:1px solid #86EFAC; cursor:pointer; font-weight:700;">
-                ✓ Bulletin #1 (Afi MENSAH - 3e A)
-            </button>
-            <button type="button" onclick="document.getElementById('mag_id_bulletin').value='2'; document.getElementById('mag-form-verifier-bulletin').dispatchEvent(new Event('submit'));" class="mag-badge" style="background:#E0E7FF; color:#3730A3; border:1px solid #A5B4FC; cursor:pointer; font-weight:700;">
-                ✓ Bulletin #2 (Koffi AGBEVI)
-            </button>
-        </div>
         <!-- Conteneur dynamique de réponse AJAX in situ -->
         <div id="mag-resultat-verification" style="display:none; margin-top:16px;"></div>
     </div>

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.files.base import ContentFile
 
@@ -10,16 +10,16 @@ from .pdf import generer_pdf_bulletin
 def _appreciation(moyenne):
     """Appreciation litterale standard, basee sur la moyenne generale (systeme togolais)."""
     if moyenne >= 16:
-        return "Excellent. Felicitations."
+        return "Excellent. Félicitations."
     if moyenne >= 14:
-        return "Tres bien. Encouragements."
+        return "Très bien. Encouragements."
     if moyenne >= 12:
         return "Bien. Peut mieux faire."
     if moyenne >= 10:
         return "Passable. Peut mieux faire."
     if moyenne >= 8:
         return "Insuffisant. Doit mieux faire."
-    return "Tres insuffisant. Travail insuffisant."
+    return "Très insuffisant. Travail insuffisant."
 
 
 def generer_bulletin(eleve, trimestre):
@@ -35,7 +35,7 @@ def generer_bulletin(eleve, trimestre):
     notes = list(Note.objects.filter(eleve=eleve, trimestre=trimestre).select_related("matiere"))
 
     if not notes:
-        raise ValueError("Aucune note saisie pour cet eleve sur ce trimestre.")
+        raise ValueError("Aucune note saisie pour cet élève sur ce trimestre.")
 
     moyenne = _calculer_moyenne_generale(notes)
 
@@ -104,7 +104,7 @@ def _calculer_moyenne_generale(notes):
         total_coefficients += coef
 
     moyenne = (total_points / total_coefficients) if total_coefficients else Decimal("0")
-    return moyenne.quantize(Decimal("0.01"))
+    return moyenne.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _recalculer_classement(classe, trimestre):
@@ -119,7 +119,13 @@ def _recalculer_classement(classe, trimestre):
     bulletins = list(
         Bulletin.objects.filter(eleve__classe=classe, trimestre=trimestre).order_by("-moyenne_generale")
     )
-    for rang, b in enumerate(bulletins, start=1):
+    rang = 0
+    moyenne_precedente = None
+    for position, b in enumerate(bulletins, start=1):
+        # A moyenne egale, meme rang ; le suivant saute les places (1, 1, 3...).
+        if b.moyenne_generale != moyenne_precedente:
+            rang = position
+            moyenne_precedente = b.moyenne_generale
         if b.rang != rang:
             Bulletin.objects.filter(pk=b.pk).update(rang=rang)
 

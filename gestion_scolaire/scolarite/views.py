@@ -19,12 +19,12 @@ def generer_bulletin_view(request, eleve_id, trimestre):
     Reserve a l'Administrateur.
     """
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut generer un bulletin.")
+        raise PermissionDenied("Seul un administrateur peut générer un bulletin.")
 
     eleve = get_object_or_404(Eleve, pk=eleve_id)
     try:
         generer_bulletin(eleve, trimestre)
-        messages.success(request, f"Bulletin genere pour {eleve.nom} {eleve.prenom} (trimestre {trimestre}).")
+        messages.success(request, f"Bulletin généré pour {eleve.nom} {eleve.prenom} (trimestre {trimestre}).")
     except ValueError as erreur:
         messages.error(request, str(erreur))
 
@@ -74,7 +74,7 @@ def telecharger_bulletin_view(request, bulletin_id):
         autorise = bulletin.eleve in utilisateur.parent.eleves.all()
 
     if not autorise:
-        raise PermissionDenied("Vous n'avez pas acces a ce bulletin.")
+        raise PermissionDenied("Vous n'avez pas accès à ce bulletin.")
 
     import os
     fichier_manquant = False
@@ -144,7 +144,7 @@ def saisir_notes_view(request):
 
         if request.method == "POST" and "enregistrer" in request.POST:
             if trimestre_verrouille:
-                raise PermissionDenied("Ce trimestre est verrouille par l'administration : les notes ne peuvent plus etre modifiees.")
+                raise PermissionDenied("Ce trimestre est verrouillé par l'administration : les notes ne peuvent plus être modifiées.")
             for eleve in eleves:
                 valeur = request.POST.get(f"note_{eleve.id}", "").strip()
                 if valeur == "":
@@ -156,7 +156,7 @@ def saisir_notes_view(request):
                     type_evaluation=type_evaluation,
                     defaults={"valeur": valeur, "enseignant": request.user},
                 )
-            messages.success(request, "Notes enregistrees avec succes.")
+            messages.success(request, "Notes enregistrées avec succès.")
             return redirect(
                 f"{request.path}?classe={classe_id}&matiere={matiere_id}"
                 f"&trimestre={trimestre}&type_evaluation={type_evaluation}"
@@ -214,7 +214,7 @@ def saisir_absences_view(request):
                 elif absence_existante:
                     absence_existante.delete()
 
-            messages.success(request, "Presences enregistrees avec succes.")
+            messages.success(request, "Présences enregistrées avec succès.")
             return redirect(f"{request.path}?classe={classe_id}&date={date_absence}")
 
     absences_existantes = {}
@@ -251,7 +251,7 @@ def gestion_classe_view(request, classe_id):
         hasattr(utilisateur, "enseignant") and classe in utilisateur.enseignant.classes.all()
     )
     if not autorise:
-        raise PermissionDenied("Vous n'avez pas acces a la gestion de cette classe.")
+        raise PermissionDenied("Vous n'avez pas accès à la gestion de cette classe.")
 
     eleves = list(Eleve.objects.filter(classe=classe).order_by("nom", "prenom").annotate(
         nb_absences_non_justifiees=Count("absences", filter=Qd(absences__justifiee=False)),
@@ -287,7 +287,7 @@ def fiche_eleve_view(request, eleve_id):
     est_parent_de_l_eleve = hasattr(utilisateur, "parent") and eleve in utilisateur.parent.eleves.all()
 
     if not (est_administrateur or est_enseignant_de_la_classe or est_parent_de_l_eleve):
-        raise PermissionDenied("Vous n'avez pas acces a cette fiche eleve.")
+        raise PermissionDenied("Vous n'avez pas accès à cette fiche élève.")
 
     if request.method == "POST":
         if not est_enseignant_de_la_classe:
@@ -300,7 +300,7 @@ def fiche_eleve_view(request, eleve_id):
                 eleve=eleve, enseignant=utilisateur, type_observation=type_observation,
                 contenu=contenu, visible_parent=visible_parent,
             )
-            messages.success(request, "Observation enregistree.")
+            messages.success(request, "Observation enregistrée.")
         return redirect("scolarite:fiche_eleve", eleve_id=eleve.id)
 
     observations = eleve.observations.all()
@@ -323,54 +323,33 @@ def fiche_eleve_view(request, eleve_id):
 @login_required
 def importer_eleves_view(request):
     """
-    Permet a l'Administrateur d'importer une liste d'eleves en masse depuis
-    un fichier CSV ou Excel (.xlsx). Affiche un rapport ligne par ligne
-    apres l'import (crees / ignores / en erreur).
+    L'import se fait dans l'application React : l'ancien formulaire dependait
+    d'un module et d'un gabarit supprimes depuis, et renvoyait une erreur 500.
     """
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut importer des eleves.")
-
-    from .import_eleves import importer_eleves
-
-    rapport = None
-    if request.method == "POST" and request.FILES.get("fichier"):
-        fichier = request.FILES["fichier"]
-        try:
-            rapport = importer_eleves(fichier, fichier.name)
-            nb_crees = sum(1 for l in rapport if l["statut"] == "cree")
-            messages.success(request, f"{nb_crees} eleve(s) importe(s) avec succes.")
-        except ValueError as erreur:
-            messages.error(request, str(erreur))
-
-    return render(request, "scolarite/importer_eleves.html", {"rapport": rapport})
+        raise PermissionDenied("Seul un administrateur peut importer des élèves.")
+    return redirect("/app/#/import")
 
 
 @login_required
 def telecharger_gabarit_eleves_view(request):
-    """Telecharge un fichier CSV modele pour l'import en masse d'eleves."""
+    """Le modele CSV est propose sur la page d'import de l'application React."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut telecharger ce gabarit.")
-
-    from django.http import HttpResponse
-    from .import_eleves import generer_gabarit_csv
-
-    contenu = generer_gabarit_csv()
-    reponse = HttpResponse(contenu, content_type="text/csv")
-    reponse["Content-Disposition"] = 'attachment; filename="gabarit_import_eleves.csv"'
-    return reponse
+        raise PermissionDenied("Seul un administrateur peut télécharger ce gabarit.")
+    return redirect("/app/#/import")
 
 
 @login_required
 def liste_classes_view(request):
     """Liste des classes, avec creation directe depuis l'application (reserve a l'Administrateur)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut gerer les classes.")
+        raise PermissionDenied("Seul un administrateur peut gérer les classes.")
 
     if request.method == "POST":
         formulaire = ClasseForm(request.POST)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Classe creee avec succes.")
+            messages.success(request, "Classe créée avec succès.")
             return redirect("scolarite:liste_classes")
     else:
         formulaire = ClasseForm()
@@ -383,14 +362,14 @@ def liste_classes_view(request):
 def modifier_classe_view(request, classe_id):
     """Modification d'une classe existante (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut gerer les classes.")
+        raise PermissionDenied("Seul un administrateur peut gérer les classes.")
 
     classe = get_object_or_404(Classe, pk=classe_id)
     if request.method == "POST":
         formulaire = ClasseForm(request.POST, instance=classe)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Classe mise a jour.")
+            messages.success(request, "Classe mise à jour.")
             return redirect("scolarite:liste_classes")
     else:
         formulaire = ClasseForm(instance=classe)
@@ -402,13 +381,13 @@ def modifier_classe_view(request, classe_id):
 def liste_matieres_view(request):
     """Liste des matieres, avec creation directe depuis l'application (reserve a l'Administrateur)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut gerer les matieres.")
+        raise PermissionDenied("Seul un administrateur peut gérer les matières.")
 
     if request.method == "POST":
         formulaire = MatiereForm(request.POST)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Matiere creee avec succes.")
+            messages.success(request, "Matière créée avec succès.")
             return redirect("scolarite:liste_matieres")
     else:
         formulaire = MatiereForm()
@@ -421,14 +400,14 @@ def liste_matieres_view(request):
 def modifier_matiere_view(request, matiere_id):
     """Modification d'une matiere existante (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut gerer les matieres.")
+        raise PermissionDenied("Seul un administrateur peut gérer les matières.")
 
     matiere = get_object_or_404(Matiere, pk=matiere_id)
     if request.method == "POST":
         formulaire = MatiereForm(request.POST, instance=matiere)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Matiere mise a jour.")
+            messages.success(request, "Matière mise à jour.")
             return redirect("scolarite:liste_matieres")
     else:
         formulaire = MatiereForm(instance=matiere)
@@ -440,14 +419,14 @@ def modifier_matiere_view(request, matiere_id):
 def modifier_eleve_view(request, eleve_id):
     """Modification d'un eleve existant (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut modifier un eleve.")
+        raise PermissionDenied("Seul un administrateur peut modifier un élève.")
 
     eleve = get_object_or_404(Eleve, pk=eleve_id)
     if request.method == "POST":
         formulaire = EleveForm(request.POST, request.FILES, instance=eleve)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Eleve mis a jour.")
+            messages.success(request, "Élève mis à jour.")
             return redirect("scolarite:fiche_eleve", eleve_id=eleve.id)
     else:
         formulaire = EleveForm(instance=eleve)
@@ -460,12 +439,12 @@ def modifier_eleve_view(request, eleve_id):
 def supprimer_eleve_view(request, eleve_id):
     """Suppression definitive d'un eleve (Administrateur uniquement, avec confirmation cote template)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut supprimer un eleve.")
+        raise PermissionDenied("Seul un administrateur peut supprimer un élève.")
 
     eleve = get_object_or_404(Eleve, pk=eleve_id)
     nom_complet = f"{eleve.nom} {eleve.prenom}"
     eleve.delete()
-    messages.success(request, f"{nom_complet} a ete supprime.")
+    messages.success(request, f"{nom_complet} a été supprimé.")
     return redirect("scolarite:liste_bulletins")
 
 
@@ -478,11 +457,11 @@ def supprimer_classe_view(request, classe_id):
 
     classe = get_object_or_404(Classe, pk=classe_id)
     if Eleve.objects.filter(classe=classe).exists():
-        messages.error(request, "Impossible de supprimer cette classe : des eleves y sont encore inscrits.")
+        messages.error(request, "Impossible de supprimer cette classe : des élèves y sont encore inscrits.")
         return redirect("scolarite:liste_classes")
 
     classe.delete()
-    messages.success(request, "Classe supprimee.")
+    messages.success(request, "Classe supprimée.")
     return redirect("scolarite:liste_classes")
 
 
@@ -491,11 +470,11 @@ def supprimer_classe_view(request, classe_id):
 def supprimer_matiere_view(request, matiere_id):
     """Suppression d'une matiere (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut supprimer une matiere.")
+        raise PermissionDenied("Seul un administrateur peut supprimer une matière.")
 
     matiere = get_object_or_404(Matiere, pk=matiere_id)
     matiere.delete()
-    messages.success(request, "Matiere supprimee.")
+    messages.success(request, "Matière supprimée.")
     return redirect("scolarite:liste_matieres")
 
 
@@ -503,7 +482,7 @@ def supprimer_matiere_view(request, matiere_id):
 def liste_cours_view(request):
     """Emploi du temps : creation de creneaux (classe/matiere/enseignant/jour/horaire), reserve a l'Administrateur."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut gerer l'emploi du temps.")
+        raise PermissionDenied("Seul un administrateur peut gérer l'emploi du temps.")
 
     from .forms import CoursForm
 
@@ -511,7 +490,7 @@ def liste_cours_view(request):
         formulaire = CoursForm(request.POST)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Creneau ajoute a l'emploi du temps.")
+            messages.success(request, "Créneau ajouté à l'emploi du temps.")
             return redirect("scolarite:liste_cours")
     else:
         formulaire = CoursForm()
@@ -525,19 +504,20 @@ def liste_cours_view(request):
 def supprimer_cours_view(request, cours_id):
     """Suppression d'un creneau d'emploi du temps (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut supprimer un creneau.")
+        raise PermissionDenied("Seul un administrateur peut supprimer un créneau.")
 
     creneau = get_object_or_404(Cours, pk=cours_id)
     creneau.delete()
-    messages.success(request, "Creneau supprime.")
+    messages.success(request, "Créneau supprimé.")
     return redirect("scolarite:liste_cours")
 
 
-def verifier_bulletin_public_view(request, bulletin_id):
+def verifier_bulletin_public_view(request, bulletin_id, code=None):
     """
     Vue publique accessible sans connexion (via scan du QR Code sur le bulletin papier).
     Permet de verifier l'authenticite et la conformite des notes de l'eleve
-    pour eviter toute falsification.
+    pour eviter toute falsification. Le contenu n'est affiche qu'avec le code
+    imprime sur le bulletin (inclus dans le QR Code).
     """
     from comptes.models import Parametres
     from .services import _recalculer_classement
@@ -547,6 +527,10 @@ def verifier_bulletin_public_view(request, bulletin_id):
         pk=bulletin_id,
     )
     parametres = Parametres.charger()
+    if code is None:
+        return render(request, "scolarite/verifier_bulletin.html", {"code_requis": True, "parametres": parametres})
+    if not bulletin.code_valide(code):
+        raise Http404("Aucun bulletin officiel ne correspond à ce numéro certifié.")
     stats = _recalculer_classement(bulletin.eleve.classe, bulletin.trimestre)
 
     contexte = {

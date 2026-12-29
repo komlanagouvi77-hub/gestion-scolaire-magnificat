@@ -37,8 +37,9 @@ export default function Messagerie({ token, role }) {
 
   const messagesEndRef = useRef(null);
 
-  const charger = function () {
-    setStatut("chargement");
+  const charger = function (discret) {
+    // Après un envoi, la discussion se met à jour sans masquer l'écran.
+    if (!discret) setStatut("chargement");
     Promise.all([
       lister("messages", token),
       obtenirCorrespondantsMessagerie(token),
@@ -55,6 +56,19 @@ export default function Messagerie({ token, role }) {
         setEleves(elevesList);
         setMonId(monUserId);
         setStatut("ok");
+
+        // Arrivée depuis la fiche d'un élève : l'enseignant choisi est présélectionné.
+        try {
+          const choix = JSON.parse(sessionStorage.getItem("mag_preselection_messagerie") || "null");
+          sessionStorage.removeItem("mag_preselection_messagerie");
+          const connu = choix
+            && correspList.some(function (c) { return String(c.id) === choix.destinataireId; })
+            && elevesList.some(function (e) { return String(e.id) === choix.eleveId; });
+          if (connu) {
+            setDestinataireId(choix.destinataireId);
+            setEleveId(choix.eleveId);
+          }
+        } catch (e) {}
 
         // Présélection automatique de la discussion la plus récente ou de la première option
         setDestinataireId(function (prevDest) {
@@ -85,7 +99,7 @@ export default function Messagerie({ token, role }) {
       });
   };
 
-  useEffect(charger, [token]);
+  useEffect(function () { charger(false); }, [token]);
 
   const destinataireActif = correspondants.find(function (c) {
     return String(c.id) === String(destinataireId);
@@ -144,7 +158,7 @@ export default function Messagerie({ token, role }) {
         contenu: texte,
       });
       setContenu("");
-      charger();
+      charger(true);
     } catch (err) {
       setMessage({ type: "erreur", texte: err.message });
     }
@@ -168,7 +182,7 @@ export default function Messagerie({ token, role }) {
         contenu: texte,
       });
       setReponseRapide("");
-      charger();
+      charger(true);
     } catch (err) {
       setMessage({ type: "erreur", texte: err.message });
     }
@@ -180,7 +194,7 @@ export default function Messagerie({ token, role }) {
       titre: "Justifier une absence",
       generer: function (nomEl, nomDest) {
         return (
-          "Bonjour " + (nomDest ? "M. " + nomDest : "Monsieur / Madame") + ",\n\n" +
+          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
           "Je vous informe par la présente que mon enfant " + (nomEl || "") + " est souffrant(e) et ne pourra pas assister aux cours ce jour. " +
           "Un justificatif médical vous sera transmis dès sa reprise.\n\n" +
           "Merci pour votre compréhension.\nCordialement."
@@ -191,7 +205,7 @@ export default function Messagerie({ token, role }) {
       titre: "Demande de rendez-vous",
       generer: function (nomEl, nomDest) {
         return (
-          "Bonjour " + (nomDest ? "M. " + nomDest : "Monsieur / Madame") + ",\n\n" +
+          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
           "Je souhaiterais solliciter un bref entretien avec vous concernant le suivi scolaire et le travail de " + (nomEl || "mon enfant") + ". " +
           "Pourriez-vous me communiquer vos disponibilités cette semaine ?\n\n" +
           "Bien cordialement."
@@ -202,7 +216,7 @@ export default function Messagerie({ token, role }) {
       titre: "Suivi des notes",
       generer: function (nomEl, nomDest) {
         return (
-          "Bonjour " + (nomDest ? "M. " + nomDest : "Monsieur / Madame") + ",\n\n" +
+          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
           "Je viens vers vous au sujet des derniers résultats obtenus par " + (nomEl || "mon enfant") + ". " +
           "Quels conseils pourriez-vous nous donner pour l'aider à progresser dans votre matière ?\n\n" +
           "Avec mes remerciements,\nCordialement."
@@ -213,7 +227,7 @@ export default function Messagerie({ token, role }) {
       titre: "Question scolarité",
       generer: function (nomEl, nomDest) {
         return (
-          "Bonjour " + (nomDest ? "M. " + nomDest : "Monsieur / Madame") + ",\n\n" +
+          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
           "Je souhaite obtenir un éclaircissement au sujet des devoirs et du programme en cours pour " + (nomEl || "mon enfant") + ".\n\n" +
           "Je vous remercie par avance pour votre retour.\nCordialement."
         );
@@ -635,10 +649,12 @@ export default function Messagerie({ token, role }) {
                   envoyerReponseRapide(e);
                 }
               }}
+              aria-label="Votre réponse"
               placeholder="Écrivez votre réponse ici... (Entrée pour envoyer)"
               rows={2}
               style={{
                 flex: 1,
+                minWidth: 0,
                 padding: "0.65rem 0.85rem",
                 border: "1px solid #CBD5E1",
                 borderRadius: "8px",

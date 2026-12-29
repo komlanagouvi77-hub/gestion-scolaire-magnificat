@@ -256,7 +256,7 @@
     </a>
     <div class="accueil-nav-liens">
         <a href="#modules">Modules</a>
-        <a href="#apropos">A propos</a>
+        <a href="#apropos">À propos</a>
         <a href="#contact">Contact</a>
     </div>
     <div class="accueil-nav-droite">
@@ -268,43 +268,43 @@
 </nav>
 <div class="accueil-menu-mobile" id="accueil-menu-mobile">
     <a href="#modules">Modules</a>
-    <a href="#apropos">A propos de l'etablissement</a>
+    <a href="#apropos">À propos de l'établissement</a>
     <a href="#contact">Contact</a>
 </div>
 
 <div class="accueil-hero" id="accueil">
     <div class="accueil-badge">Plateforme de gestion scolaire</div>
-    <h1>{{ parametres.nom_ecole|default:"Votre etablissement" }}, pilote depuis un seul espace numerique</h1>
-    <p>Notes, bulletins, absences, paiements et communication avec les familles : tout est centralise, accessible depuis un telephone, une tablette ou un ordinateur.</p>
+    <h1>{{ parametres.nom_ecole|default:"Votre etablissement" }}, piloté depuis un seul espace numérique</h1>
+    <p>Notes, bulletins, absences, paiements et communication avec les familles : tout est centralisé, accessible depuis un téléphone, une tablette ou un ordinateur.</p>
     <div class="accueil-hero-ctas">
         <a href="{% url 'application_react' %}" class="accueil-cta-primaire">
-            Acceder a mon espace
+            Accéder à mon espace
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </a>
-        <a href="{% url 'comptes:demande_acces' %}" class="accueil-cta-secondaire">Demander un acces parent</a>
+        <a href="{% url 'comptes:demande_acces' %}" class="accueil-cta-secondaire">Demander un accès parent</a>
     </div>
 </div>
 
 <div class="accueil-stats">
     <div class="accueil-stat-carte">
-        <div class="accueil-stat-label">Conformite pedagogique</div>
-        <div class="accueil-stat-valeur">Moyennes ponderees</div>
+        <div class="accueil-stat-label">Conformité pédagogique</div>
+        <div class="accueil-stat-valeur">Moyennes pondérées</div>
         <div class="accueil-stat-sous">Calcul automatique par coefficient</div>
     </div>
     <div class="accueil-stat-carte">
-        <div class="accueil-stat-label">Disponibilite</div>
+        <div class="accueil-stat-label">Disponibilité</div>
         <div class="accueil-stat-valeur">Accessible partout</div>
         <div class="accueil-stat-sous">Mobile, tablette et ordinateur</div>
     </div>
     <div class="accueil-stat-carte">
-        <div class="accueil-stat-label">Securite des acces</div>
-        <div class="accueil-stat-valeur">Espace par role</div>
+        <div class="accueil-stat-label">Sécurité des accès</div>
+        <div class="accueil-stat-valeur">Espace par rôle</div>
         <div class="accueil-stat-sous">Administration, enseignants, parents</div>
     </div>
 </div>
 
 <div class="accueil-section" id="modules">
-    <div class="accueil-eyebrow-clair">Fonctionnalites</div>
+    <div class="accueil-eyebrow-clair">Fonctionnalités</div>
     <div class="accueil-section-titre">Ce que propose la plateforme</div>
     <div class="accueil-section-sous">Un espace distinct pour l'administration, les enseignants et les parents, chacun avec les outils qui lui correspondent. Touchez un module pour en savoir plus.</div>
 
@@ -319,7 +319,7 @@
         </button>
         <button type="button" class="accueil-module-item" data-module="2">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/></svg>
-            Scolarite &amp; Paiements
+            Scolarité &amp; Paiements
         </button>
         <button type="button" class="accueil-module-item" data-module="3">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -327,11 +327,11 @@
         </button>
         <button type="button" class="accueil-module-item" data-module="4">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            Suivi pedagogique
+            Suivi pédagogique
         </button>
         <button type="button" class="accueil-module-item" data-module="5">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Import d'eleves en masse
+            Import d'élèves en masse
         </button>
     </div>
 
@@ -339,22 +339,22 @@
 </div>
 
 <div class="accueil-section accueil-apropos" id="apropos">
-    <div class="accueil-eyebrow-clair">Notre etablissement</div>
-    <div class="accueil-section-titre">A propos de {{ parametres.nom_ecole|default:"l'etablissement" }}</div>
+    <div class="accueil-eyebrow-clair">Notre établissement</div>
+    <div class="accueil-section-titre">À propos de {{ parametres.nom_ecole|default:"l'etablissement" }}</div>
     <div class="accueil-section-sous">{{ parametres.adresse|default:"" }}</div>
     <div class="accueil-grille-3">
         <div class="accueil-icone-carte">
             <div class="accueil-icone-carte-badge">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
-            <div class="accueil-icone-carte-titre">Annee scolaire active</div>
+            <div class="accueil-icone-carte-titre">Année scolaire active</div>
             <div class="accueil-icone-carte-texte">{{ parametres.annee_scolaire_active|default:"—" }}</div>
         </div>
         <div class="accueil-icone-carte">
             <div class="accueil-icone-carte-badge">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </div>
-            <div class="accueil-icone-carte-titre">Systeme de periodes</div>
+            <div class="accueil-icone-carte-titre">Système de périodes</div>
             <div class="accueil-icone-carte-texte">{{ parametres.get_systeme_periodes_display|default:"—" }}</div>
         </div>
         <div class="accueil-icone-carte">
@@ -368,29 +368,29 @@
 </div>
 
 <div class="accueil-section">
-    <div class="accueil-eyebrow-clair">Comment ca marche</div>
-    <div class="accueil-section-titre">Un espace pret en trois etapes</div>
-    <div class="accueil-section-sous">L'acces se fait uniquement sur invitation de l'etablissement : aucune inscription libre.</div>
+    <div class="accueil-eyebrow-clair">Comment ça marche</div>
+    <div class="accueil-section-titre">Un espace prêt en trois étapes</div>
+    <div class="accueil-section-sous">L'accès se fait uniquement sur invitation de l'établissement : aucune inscription libre.</div>
     <div class="accueil-etapes">
         <div class="accueil-etape">
-            <div class="accueil-etape-titre">Un compte est cree</div>
-            <div class="accueil-etape-texte">L'administration cree votre compte (enseignant ou parent) ou valide votre demande d'acces.</div>
+            <div class="accueil-etape-titre">Un compte est créé</div>
+            <div class="accueil-etape-texte">L'administration crée votre compte (enseignant ou parent) ou valide votre demande d'accès.</div>
         </div>
         <div class="accueil-etape">
-            <div class="accueil-etape-titre">Connexion securisee</div>
+            <div class="accueil-etape-titre">Connexion sécurisée</div>
             <div class="accueil-etape-texte">Vous vous connectez avec vos identifiants depuis n'importe quel appareil.</div>
         </div>
         <div class="accueil-etape">
-            <div class="accueil-etape-titre">Acces a votre espace</div>
-            <div class="accueil-etape-texte">Vous retrouvez automatiquement les outils correspondant a votre role.</div>
+            <div class="accueil-etape-titre">Accès à votre espace</div>
+            <div class="accueil-etape-texte">Vous retrouvez automatiquement les outils correspondant à votre rôle.</div>
         </div>
     </div>
 </div>
 
 <div class="accueil-section accueil-contact" id="contact">
     <div class="accueil-eyebrow-clair">Nous contacter</div>
-    <div class="accueil-section-titre">Contactez l'etablissement</div>
-    <div class="accueil-section-sous">Une question sur un acces ou sur votre espace ? Contactez directement l'etablissement.</div>
+    <div class="accueil-section-titre">Contactez l'établissement</div>
+    <div class="accueil-section-sous">Une question sur un accès ou sur votre espace ? Contactez directement l'établissement.</div>
     <div class="accueil-contact-grille">
         {% if parametres.adresse %}
         <div class="accueil-contact-carte">
@@ -409,7 +409,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             </div>
             <div>
-                <div class="accueil-contact-carte-label">Telephone</div>
+                <div class="accueil-contact-carte-label">Téléphone</div>
                 <div class="accueil-contact-carte-valeur">{{ parametres.telephone }}</div>
             </div>
         </div>
@@ -422,13 +422,13 @@
             <div>
                 <div class="accueil-contact-carte-label">Adresse e-mail</div>
                 <div class="accueil-contact-carte-valeur">{{ parametres.email }}</div>
-                <div class="accueil-contact-carte-sous">Reponse par l'etablissement</div>
+                <div class="accueil-contact-carte-sous">Réponse par l'établissement</div>
             </div>
         </div>
         {% endif %}
     </div>
     <div class="accueil-contact-cta">
-        <a href="{% url 'comptes:demande_acces' %}" class="accueil-cta-primaire">Faire une demande d'acces</a>
+        <a href="{% url 'comptes:demande_acces' %}" class="accueil-cta-primaire">Faire une demande d'accès</a>
     </div>
 </div>
 
@@ -441,18 +441,18 @@
                 </span>
                 {{ parametres.nom_ecole|default:"Etablissement" }}
             </div>
-            <div class="accueil-pied-tagline">Plateforme de gestion scolaire : pedagogie, absences, paiements et communication reunis dans un seul espace, accessible depuis un telephone.</div>
+            <div class="accueil-pied-tagline">Plateforme de gestion scolaire : pédagogie, absences, paiements et communication réunis dans un seul espace, accessible depuis un téléphone.</div>
         </div>
         <div>
             <div class="accueil-pied-titre">Raccourcis</div>
             <div class="accueil-pied-liens">
                 <a href="#modules">Modules</a>
                 <a href="{% url 'application_react' %}">Connexion</a>
-                <a href="{% url 'comptes:demande_acces' %}">Demande d'acces</a>
+                <a href="{% url 'comptes:demande_acces' %}">Demande d'accès</a>
             </div>
         </div>
         <div>
-            <div class="accueil-pied-titre">Etablissement</div>
+            <div class="accueil-pied-titre">Établissement</div>
             <div class="accueil-pied-liens">
                 <span>{{ parametres.adresse|default:"" }}</span>
                 {% if parametres.telephone %}<span>{{ parametres.telephone }}</span>{% endif %}
@@ -460,7 +460,7 @@
             </div>
         </div>
     </div>
-    <div class="accueil-pied-bas">© {% now "Y" %} {{ parametres.nom_ecole|default:"Etablissement" }}. Tous droits reserves.</div>
+    <div class="accueil-pied-bas">© {% now "Y" %} {{ parametres.nom_ecole|default:"Etablissement" }}. Tous droits réservés.</div>
 </footer>
 
 </div>
@@ -497,7 +497,7 @@
             icone: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
         },
         {
-            titre: "Suivi pedagogique",
+            titre: "Suivi pédagogique",
             label: "Module administration",
             texte: "Vue d'ensemble pour l'administration : qui a termine la saisie des notes, qui est en retard, classe par classe et matiere par matiere.",
             points: ["Tableau de suivi par classe et matiere", "Detection des saisies en retard", "Reservee au profil administrateur"],

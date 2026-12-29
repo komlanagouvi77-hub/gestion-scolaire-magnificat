@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Gestion des conges{% endblock %}
+{% block titre %}Gestion des congés{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Administration</span> Demandes de conge du personnel</div>
+<div class="mag-page-title"><span class="eyebrow">Administration</span> Demandes de congé du personnel</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -28,7 +28,7 @@
                     <button type="submit" name="action" value="refuser" class="btn-mag-outline" style="color:var(--red-600);border-color:var(--red-600);">Refuser</button>
                 </form>
                 {% else %}
-                <span style="color:var(--ink-600);">Traite par {{ d.traite_par.get_full_name|default:d.traite_par.username }}</span>
+                <span style="color:var(--ink-600);">Traité par {{ d.traite_par.get_full_name|default:d.traite_par.username }}</span>
                 {% endif %}
             </td>
         </tr>

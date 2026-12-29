@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titre %}Recu de paiement{% endblock %}
+{% block titre %}Reçu de paiement{% endblock %}
 {% block contenu %}
 <style>
 @media print {
@@ -102,23 +102,23 @@
 
     <div class="recu-titre-doc">Reçu de paiement N° {{ paiement.id }}</div>
 
-    <div class="recu-ligne"><span>Eleve</span><span>{{ paiement.eleve.nom }} {{ paiement.eleve.prenom }}</span></div>
+    <div class="recu-ligne"><span>Élève</span><span>{{ paiement.eleve.nom }} {{ paiement.eleve.prenom }}</span></div>
     <div class="recu-ligne"><span>Matricule</span><span>{{ paiement.eleve.matricule }}</span></div>
     <div class="recu-ligne"><span>Classe</span><span>{{ paiement.eleve.classe|default:"-" }}</span></div>
     <div class="recu-ligne"><span>Tranche</span><span>{% if paiement.tranche %}{{ paiement.get_tranche_display }}{% else %}-{% endif %}</span></div>
     <div class="recu-ligne"><span>Mode de paiement</span><span>{{ paiement.get_mode_paiement_display }}</span></div>
     {% if paiement.reference %}
-    <div class="recu-ligne"><span>Reference</span><span>{{ paiement.reference }}</span></div>
+    <div class="recu-ligne"><span>Référence</span><span>{{ paiement.reference }}</span></div>
     {% endif %}
-    <div class="recu-ligne"><span>Annee scolaire</span><span>{{ paiement.annee_scolaire }}</span></div>
+    <div class="recu-ligne"><span>Année scolaire</span><span>{{ paiement.annee_scolaire }}</span></div>
     <div class="recu-ligne"><span>Date</span><span>{{ paiement.date_paiement }}</span></div>
-    <div class="recu-ligne"><span>Enregistre par</span><span>{{ nom_enregistre_par }}</span></div>
+    <div class="recu-ligne"><span>Enregistré par</span><span>{{ nom_enregistre_par }}</span></div>
 
     <div class="recu-montant">
-        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.72rem;color:var(--ink-600);text-transform:uppercase;letter-spacing:0.05em;">Montant paye</div>
-        <div class="recu-montant-valeur">{{ paiement.montant }} FCFA</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.72rem;color:var(--ink-600);text-transform:uppercase;letter-spacing:0.05em;">Montant payé</div>
+        <div class="recu-montant-valeur">{{ paiement.montant|floatformat:"0g" }} FCFA</div>
     </div>
 
-    <div class="recu-pied">Document genere automatiquement — Complexe Scolaire Magnificat</div>
+    <div class="recu-pied">Document généré automatiquement — Complexe Scolaire Magnificat</div>
 </div>
 {% endblock %}

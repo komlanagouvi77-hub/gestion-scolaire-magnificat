@@ -96,7 +96,7 @@ function chevauche(d1, f1, d2, f2) {
   return mD1 < mF2 && mF1 > mD2;
 }
 
-export default function EmploiDuTemps({ token, role }) {
+export default function EmploiDuTemps({ token, role, parametres }) {
   const confirmation = useConfirmation();
   const [cours, setCours] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -317,21 +317,10 @@ export default function EmploiDuTemps({ token, role }) {
       }
     });
 
-    // Compléter avec les plages standards si la grille a peu de données
+    // Grille vide : proposer les plages usuelles. Sinon, uniquement les plages
+    // réelles (une plage ajoutée ferait apparaître le même cours deux fois).
     if (slotsMap.size === 0) {
       baseStandards.forEach(function (p) { slotsMap.set(p.debut + "-" + p.fin, p); });
-    } else {
-      // Garantir les plages principales pour l'équilibre visuel
-      const principales = [
-        { debut: "08:00", fin: "10:00" },
-        { debut: "10:15", fin: "12:15" },
-        { debut: "15:00", fin: "17:00" },
-      ];
-      principales.forEach(function (p) {
-        if (!slotsMap.has(p.debut + "-" + p.fin)) {
-          slotsMap.set(p.debut + "-" + p.fin, p);
-        }
-      });
     }
 
     const tableau = Array.from(slotsMap.values());
@@ -596,6 +585,7 @@ export default function EmploiDuTemps({ token, role }) {
                 Afficher l'emploi du temps de :
               </span>
               <select
+                aria-label="Classe à afficher"
                 value={filtreClasseId}
                 onChange={function (e) { setFiltreClasseId(e.target.value); }}
                 style={{
@@ -621,6 +611,7 @@ export default function EmploiDuTemps({ token, role }) {
                 Enseignant :
               </span>
               <select
+                aria-label="Enseignant à afficher"
                 value={filtreEnseignantId}
                 onChange={function (e) { setFiltreEnseignantId(e.target.value); }}
                 style={{
@@ -679,13 +670,13 @@ export default function EmploiDuTemps({ token, role }) {
         <div className="print-only" style={{ display: "none", marginBottom: "1.5rem" }}>
           <div style={{ textAlign: "center", borderBottom: "2px solid #0F172A", paddingBottom: "0.8rem" }}>
             <div style={{ fontSize: "1.3rem", fontWeight: 800, textTransform: "uppercase" }}>
-              Complexe Scolaire Magnificat
+              {(parametres && parametres.nom_ecole) || "Complexe Scolaire Magnificat"}
             </div>
             <div style={{ fontSize: "1rem", fontWeight: 600, color: "#334155", marginTop: "0.2rem" }}>
               Emploi du temps officiel — {titreCible}
             </div>
             <div style={{ fontSize: "0.85rem", color: "#64748B", marginTop: "0.15rem" }}>
-              Année scolaire 2026-2027
+              {parametres && parametres.annee_scolaire_active ? "Année scolaire " + parametres.annee_scolaire_active : ""}
             </div>
           </div>
         </div>
@@ -788,7 +779,7 @@ export default function EmploiDuTemps({ token, role }) {
                           if (c.jour !== j.valeur) return false;
                           const d = c.heure_debut.slice(0, 5);
                           const f = c.heure_fin.slice(0, 5);
-                          return chevauche(plage.debut, plage.fin, d, f);
+                          return d === plage.debut && f === plage.fin;
                         });
 
                         return (

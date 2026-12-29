@@ -14,9 +14,9 @@ class FraisScolarite(models.Model):
     TRANCHE_2 = 2
     TRANCHE_3 = 3
     TRANCHE_CHOICES = [
-        (TRANCHE_1, "1ere tranche"),
-        (TRANCHE_2, "2eme tranche"),
-        (TRANCHE_3, "3eme tranche"),
+        (TRANCHE_1, "1re tranche"),
+        (TRANCHE_2, "2e tranche"),
+        (TRANCHE_3, "3e tranche"),
     ]
 
     classe = models.ForeignKey("scolarite.Classe", on_delete=models.CASCADE, related_name="frais_scolarite")
@@ -39,9 +39,9 @@ class FraisScolarite(models.Model):
 
 class Paiement(models.Model):
     MODE_CHOICES = [
-        ("especes", "Especes"),
+        ("especes", "Espèces"),
         ("mobile_money", "Mobile Money (Flooz / T-Money)"),
-        ("cheque", "Cheque"),
+        ("cheque", "Chèque"),
         ("virement", "Virement bancaire"),
     ]
     TRANCHE_CHOICES = FraisScolarite.TRANCHE_CHOICES
@@ -81,9 +81,9 @@ class TransactionEnLigne(models.Model):
     STATUT_ANNULEE = "annulee"
     STATUT_CHOICES = [
         (STATUT_EN_ATTENTE, "En attente"),
-        (STATUT_APPROUVEE, "Approuvee"),
-        (STATUT_ECHOUEE, "Echouee"),
-        (STATUT_ANNULEE, "Annulee"),
+        (STATUT_APPROUVEE, "Approuvée"),
+        (STATUT_ECHOUEE, "Échouée"),
+        (STATUT_ANNULEE, "Annulée"),
     ]
 
     OPERATEUR_CHOICES = [

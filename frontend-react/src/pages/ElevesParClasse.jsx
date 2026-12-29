@@ -9,6 +9,7 @@ import Spinner from "../components/Spinner.jsx";
 import ConfirmModal from "../components/ConfirmModal.jsx";
 import useConfirmation from "../hooks/useConfirmation.js";
 import { ChevronDown, Phone, FileText } from "lucide-react";
+import { telechargerFichierProtege } from "../telecharger.js";
 import ModalPaiementMobileMoney from "../components/ModalPaiementMobileMoney.jsx";
 
 const ORDRE_NIVEAUX = ["6e", "5e", "4e", "3e", "2nde", "1ere", "Terminale"];
@@ -149,6 +150,22 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
   const [absences, setAbsences] = useState([]);
   const [ongletsActifs, setOngletsActifs] = useState({});
   const [enfantPaiement, setEnfantPaiement] = useState(null);
+  const [paiementEffectue, setPaiementEffectue] = useState(false);
+  const [bulletinEnCours, setBulletinEnCours] = useState(null);
+  const [erreurBulletin, setErreurBulletin] = useState("");
+
+  // L'API exige le jeton de connexion : un simple lien <a href> renverrait une erreur 401.
+  const telechargerBulletin = async (bulletin, enfant) => {
+    setErreurBulletin("");
+    setBulletinEnCours(bulletin.id);
+    try {
+      const nom = `${enfant.nom}_${enfant.prenom}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+      await telechargerFichierProtege(`/api/bulletins/${bulletin.id}/telecharger/`, token, `bulletin_${nom}_T${bulletin.trimestre}.pdf`);
+    } catch (err) {
+      setErreurBulletin("Impossible de télécharger ce bulletin : " + (err.message || "réessayez plus tard."));
+    }
+    setBulletinEnCours(null);
+  };
 
   useEffect(() => {
     if (token) {
@@ -215,7 +232,7 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
             const absencesEnfant = absences.filter((a) => a.eleve === enfant.id || (a.eleve_nom && a.eleve_nom.includes(enfant.matricule)));
 
             const nbAbsences = enfant.absences_count !== undefined ? enfant.absences_count : absencesEnfant.length;
-            const soldeRestant = Number(enfant.solde_restant !== undefined ? enfant.solde_restant : 0);
+            const soldeRestant = Number(enfant.solde_restant || 0);
 
             return (
               <div
@@ -290,7 +307,6 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                         }}
                       >
                         <span>Classe : <strong style={{ color: "#0F172A" }}>{nomClasse}</strong></span>
-                        <span style={{ color: "#CBD5E1" }}>•</span>
                         <span>Matricule : <strong style={{ color: "#0F172A" }}>{(enfant.matricule || "").toUpperCase()}</strong></span>
                       </div>
                     </div>
@@ -438,6 +454,8 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                                       background: "#FFFFFF",
                                       display: "inline-flex",
                                       alignItems: "center",
+                                      whiteSpace: "nowrap",
+                                      flexShrink: 0,
                                       gap: "0.4rem",
                                       transition: "background-color 0.15s ease",
                                     }}
@@ -514,6 +532,7 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                   {/* Onglet 3 : Bulletins PDF */}
                   {tabActif === "bulletins" ? (
                     <div>
+                      {erreurBulletin ? <Alerte>{erreurBulletin}</Alerte> : null}
                       {bulletinsEnfant.length === 0 ? (
                         <div style={{ textAlign: "center", padding: "2rem", color: "#64748B", background: "#F8FAFC", borderRadius: "6px" }}>
                           Aucun bulletin officiel généré pour le moment pour cette année scolaire.
@@ -546,11 +565,14 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                                     {b.decision_conseil || "En cours"}
                                   </td>
                                   <td style={{ padding: "0.65rem 0.9rem", textAlign: "right" }}>
-                                    <a
-                                      href={`/api/bulletins/${b.id}/telecharger/`}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <button
+                                      type="button"
+                                      onClick={() => telechargerBulletin(b, enfant)}
+                                      disabled={bulletinEnCours === b.id}
                                       style={{
+                                        border: "none",
+                                        cursor: "pointer",
+                                        whiteSpace: "nowrap",
                                         backgroundColor: "#1E3A8A",
                                         color: "#FFFFFF",
                                         padding: "0.4rem 0.8rem",
@@ -563,8 +585,8 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                                         gap: "0.35rem",
                                       }}
                                     >
-                                      <FileText size={13} /> Télécharger le bulletin PDF
-                                    </a>
+                                      <FileText size={13} /> {bulletinEnCours === b.id ? "Téléchargement..." : "Télécharger"}
+                                    </button>
                                   </td>
                                 </tr>
                               ))}
@@ -580,7 +602,7 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
                     <div>
                       {absencesEnfant.length === 0 ? (
                         <div style={{ textAlign: "center", padding: "1.8rem", color: "#15803D", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: "6px", fontSize: "0.88rem" }}>
-                          Aucune absence enregistrée pour cet élève ce trimestre.
+                          Aucune absence enregistrée pour cet élève.
                         </div>
                       ) : (
                         <div style={{ overflowX: "auto", border: "1px solid #E2E8F0", borderRadius: "6px" }}>
@@ -634,13 +656,15 @@ function VueMesEnfantsParent({ eleves, statut, token, onRecharger }) {
 
       {enfantPaiement ? (
         <ModalPaiementMobileMoney
-          eleveId={enfantPaiement}
+          eleves={eleves}
+          eleveInitialId={enfantPaiement}
           token={token}
-          onFermer={() => setEnfantPaiement(null)}
-          onSucces={() => {
+          onFermer={() => {
             setEnfantPaiement(null);
-            if (onRecharger) onRecharger();
+            if (paiementEffectue && onRecharger) onRecharger();
+            setPaiementEffectue(false);
           }}
+          onSucces={() => setPaiementEffectue(true)}
         />
       ) : null}
     </>
@@ -1007,6 +1031,7 @@ export default function ElevesParClasse({ token, role }) {
           <input
             type="text"
             className="react-eleves-recherche"
+            aria-label="Rechercher un élève"
             placeholder="Rechercher un élève (nom, prénom, matricule)..."
             value={recherche}
             onChange={function (e) { setRecherche(e.target.value); }}

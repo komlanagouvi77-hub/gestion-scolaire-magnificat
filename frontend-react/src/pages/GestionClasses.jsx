@@ -7,14 +7,14 @@ import ConfirmModal from "../components/ConfirmModal.jsx";
 import useConfirmation from "../hooks/useConfirmation.js";
 import BoutonSupprimer from "../components/BoutonSupprimer.jsx";
 
-export default function GestionClasses({ token }) {
+export default function GestionClasses({ token, anneeActive }) {
   const confirmation = useConfirmation();
   const [classes, setClasses] = useState([]);
   const [eleves, setEleves] = useState([]);
   const [statut, setStatut] = useState("chargement");
   const [nom, setNom] = useState("");
   const [niveau, setNiveau] = useState("");
-  const [anneeScolaire, setAnneeScolaire] = useState("2026-2027");
+  const [anneeScolaire, setAnneeScolaire] = useState(anneeActive || "");
   const [message, setMessage] = useState(null);
   const [enCours, setEnCours] = useState(false);
 
@@ -39,6 +39,8 @@ export default function GestionClasses({ token }) {
 
   useEffect(chargerListe, [token]);
 
+  useEffect(function () { if (anneeActive) setAnneeScolaire(anneeActive); }, [anneeActive]);
+
   const effectifsParClasse = useMemo(function () {
     const map = {};
     eleves.forEach(function (e) {
@@ -62,7 +64,7 @@ export default function GestionClasses({ token }) {
       setMessage({ type: "succes", texte: "Classe créée avec succès." });
       setNom("");
       setNiveau("");
-      setAnneeScolaire("2026-2027");
+      setAnneeScolaire(anneeActive || "");
       chargerListe();
     } catch (err) {
       setMessage({ type: "erreur", texte: err.message });
@@ -124,7 +126,7 @@ export default function GestionClasses({ token }) {
         </div>
         {message ? <Alerte type={message.type}>{message.texte}</Alerte> : null}
         <form onSubmit={soumettre}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr)) auto", gap: "0.85rem", alignItems: "flex-end" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.85rem", alignItems: "flex-end" }}>
             <div className="mag-field" style={{ margin: 0 }}>
               <label htmlFor="cls-nom" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569" }}>
                 Nom

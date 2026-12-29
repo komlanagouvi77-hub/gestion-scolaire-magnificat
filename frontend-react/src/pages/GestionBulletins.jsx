@@ -5,6 +5,8 @@ import { useState, useEffect, useMemo } from "react";
 import { lister, genererBulletinsLot, obtenirParametres, modifierParametresAvecLogo, recupererProfil } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 import { traduireTexte } from "../localisation.js";
+import LogoEcole from "../components/LogoEcole.jsx";
+import NomEleve from "../components/NomEleve.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { telechargerFichierProtege, recupererBlobProtege } from "../telecharger.js";
 import VisualiseurPdfModal from "../components/VisualiseurPdfModal.jsx";
@@ -175,11 +177,7 @@ function OngletGeneration({ token, role }) {
           {parametres ? (
             <div className="react-bulletin-entete" style={{ marginBottom: "0.8rem" }}>
               <div className="react-bulletin-logo">
-                <img
-                  src={parametres.logo || (import.meta.env.BASE_URL + "logo-ecole-defaut.png")}
-                  alt={parametres.nom_ecole}
-                  style={{ width: "100%", height: "100%", objectFit: parametres.logo ? "cover" : "contain", padding: parametres.logo ? 0 : "4px" }}
-                />
+                <LogoEcole url={parametres.logo} nom={parametres.nom_ecole} />
               </div>
               <div>
                 <div className="react-bulletin-nom-ecole" style={{ fontWeight: 700, fontSize: "1.1rem", color: "#0F172A" }}>
@@ -318,7 +316,7 @@ function OngletGeneration({ token, role }) {
                 {bulletins.map(function (b) {
                   return (
                     <tr key={b.id}>
-                      <td style={{ fontWeight: 600, color: "#0F172A" }}>{b.eleve_nom || b.eleve}</td>
+                      <td style={{ fontWeight: 600, color: "#0F172A" }}><NomEleve texte={b.eleve_nom || b.eleve} /></td>
                       <td>
                         <span className="mag-badge" style={{ background: "#F1F5F9", color: "#1E3A8A", fontWeight: 600 }}>
                           Trim. {b.trimestre}

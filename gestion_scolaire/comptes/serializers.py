@@ -17,6 +17,13 @@ class DemandeCongeSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "demandeur", "statut", "date_demande", "traite_par"]
 
+    def validate(self, attrs):
+        debut = attrs.get("date_debut", getattr(self.instance, "date_debut", None))
+        fin = attrs.get("date_fin", getattr(self.instance, "date_fin", None))
+        if debut and fin and fin < debut:
+            raise serializers.ValidationError({"date_fin": "La date de fin doit être égale ou postérieure à la date de début."})
+        return attrs
+
     def get_demandeur_nom(self, obj) -> str:
         return obj.demandeur.get_full_name() or obj.demandeur.username
 

@@ -1,5 +1,8 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from rest_framework import serializers
 
+from .calculs import calculer_moyenne_matiere
 from .models import Absence, Bulletin, Classe, Cours, Eleve, Matiere, Note, Observation
 
 
@@ -41,27 +44,39 @@ class EleveSerializer(serializers.ModelSerializer):
         ]
 
     def get_absences_count(self, eleve) -> int:
-        return eleve.absences.count()
+        return len(eleve.absences.all())
 
     def get_moyenne_actuelle(self, eleve) -> float | None:
-        bulletin = eleve.bulletins.order_by("-date_generation").first()
+        bulletin = max(eleve.bulletins.all(), key=lambda b: b.date_generation, default=None)
         if bulletin and bulletin.moyenne_generale is not None:
             return float(bulletin.moyenne_generale)
+        # Pas encore de bulletin : meme calcul que lui, sur le dernier trimestre note.
         notes = list(eleve.notes.all())
-        if notes:
-            total_coeff = sum(float(n.matiere.coefficient) for n in notes if n.matiere and n.matiere.coefficient)
-            if total_coeff > 0:
-                total_points = sum(float(n.valeur) * float(n.matiere.coefficient) for n in notes if n.matiere and n.matiere.coefficient)
-                return round(total_points / total_coeff, 2)
-            return round(sum(float(n.valeur) for n in notes) / len(notes), 2)
-        return None
+        if not notes:
+            return None
+        trimestre = max(n.trimestre for n in notes)
+        par_matiere = {}
+        for n in notes:
+            if n.trimestre == trimestre:
+                par_matiere.setdefault(n.matiere, []).append(n)
+        points = total_coef = Decimal("0")
+        for matiere, notes_matiere in par_matiere.items():
+            coef = Decimal(str(matiere.coefficient))
+            points += calculer_moyenne_matiere(notes_matiere) * coef
+            total_coef += coef
+        if not total_coef:
+            return None
+        return float((points / total_coef).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
-    def get_solde_restant(self, eleve) -> int:
+    def get_solde_restant(self, eleve) -> int | None:
+        # Donnee financiere : jamais communiquee aux enseignants.
+        request = self.context.get("request")
+        if request is not None and hasattr(request.user, "enseignant"):
+            return None
         if not eleve.classe:
             return 0
-        from paiements.models import FraisScolarite, Paiement
-        total_du = sum(f.montant_du for f in FraisScolarite.objects.filter(classe=eleve.classe))
-        total_paye = sum(p.montant for p in Paiement.objects.filter(eleve=eleve))
+        total_du = sum(f.montant_du for f in eleve.classe.frais_scolarite.all())
+        total_paye = sum(p.montant for p in eleve.paiements.all())
         reste = max(0, total_du - total_paye)
         return int(reste)
 
@@ -79,9 +94,7 @@ class EleveSerializer(serializers.ModelSerializer):
     def get_enseignants_details(self, eleve) -> list[dict]:
         details = []
         if eleve.classe:
-            from comptes.models import Enseignant
-            profs = Enseignant.objects.filter(classes=eleve.classe).distinct()
-            for prof in profs:
+            for prof in eleve.classe.enseignants.all():
                 nom = (f"{prof.first_name} {prof.last_name}").strip() or prof.username
                 tel = getattr(prof, "telephone", "") or ""
                 mats = [m.nom for m in prof.matieres.all()]

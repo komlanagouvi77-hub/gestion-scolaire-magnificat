@@ -18,7 +18,7 @@ def situation_financiere_view(request, classe_id):
     Reserve a l'Administrateur.
     """
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut consulter la situation financiere.")
+        raise PermissionDenied("Seul un administrateur peut consulter la situation financière.")
 
     classe = get_object_or_404(Classe, pk=classe_id)
     frais_par_tranche = {f.tranche: f.montant_du for f in FraisScolarite.objects.filter(classe=classe)}
@@ -49,7 +49,7 @@ def situation_financiere_view(request, classe_id):
 def definir_frais_view(request, classe_id):
     """Permet a l'Administrateur de definir le montant du par tranche pour une classe."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut definir les frais de scolarite.")
+        raise PermissionDenied("Seul un administrateur peut définir les frais de scolarité.")
 
     classe = get_object_or_404(Classe, pk=classe_id)
 
@@ -60,7 +60,7 @@ def definir_frais_view(request, classe_id):
                 FraisScolarite.objects.update_or_create(
                     classe=classe, tranche=tranche, defaults={"montant_du": montant},
                 )
-        messages.success(request, "Frais de scolarite mis a jour.")
+        messages.success(request, "Frais de scolarité mis à jour.")
         return redirect("paiements:situation_financiere", classe_id=classe.id)
 
     return redirect("paiements:situation_financiere", classe_id=classe.id)
@@ -84,7 +84,7 @@ def liste_paiements_view(request):
             paiement = formulaire.save(commit=False)
             paiement.enregistre_par = request.user
             paiement.save()
-            messages.success(request, "Paiement enregistre avec succes.")
+            messages.success(request, "Paiement enregistré avec succès.")
             return redirect("paiements:recu_paiement", paiement_id=paiement.id)
     else:
         formulaire = PaiementForm(initial={"annee_scolaire": parametres.annee_scolaire_active})
@@ -97,7 +97,7 @@ def liste_paiements_view(request):
 def recu_paiement_view(request, paiement_id):
     """Recu numerique d'un paiement, presentable et imprimable (Administrateur uniquement)."""
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut consulter ce recu.")
+        raise PermissionDenied("Seul un administrateur peut consulter ce reçu.")
 
     from comptes.models import Parametres
     paiement = get_object_or_404(Paiement, pk=paiement_id)

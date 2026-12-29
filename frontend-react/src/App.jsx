@@ -1,37 +1,44 @@
 // src/App.jsx
-import { useState, useEffect } from "react";
-import { obtenirTokenStocke, obtenirUtilisateurStocke, obtenirRoleStocke, enregistrerSession, effacerSession, recupererProfil, nomAffichage, obtenirParametres, lister } from "./api.js";
+import { useState, useEffect, lazy, Suspense } from "react";
+import { obtenirTokenStocke, obtenirUtilisateurStocke, obtenirRoleStocke, enregistrerSession, effacerSession, recupererProfil, nomAffichage, obtenirParametres, EVENEMENT_SESSION_EXPIREE } from "./api.js";
 import Sidebar, { ONGLETS_PAR_ROLE } from "./components/Sidebar.jsx";
 import Header from "./components/Header.jsx";
 import Login from "./pages/Login.jsx";
-import DemandeAcces from "./pages/DemandeAcces.jsx";
-import GestionDemandesAcces from "./pages/GestionDemandesAcces.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
 import ResourcePage, { CONFIG_RESSOURCES } from "./pages/ResourcePage.jsx";
-import ElevesParClasse from "./pages/ElevesParClasse.jsx";
-import Annonces from "./pages/Annonces.jsx";
-import ParametresEcole from "./pages/ParametresEcole.jsx";
-import SuiviSaisie from "./pages/SuiviSaisie.jsx";
-import ImportEleves from "./pages/ImportEleves.jsx";
-import GestionClasses from "./pages/GestionClasses.jsx";
-import GestionMatieres from "./pages/GestionMatieres.jsx";
-import GestionEnseignants from "./pages/GestionEnseignants.jsx";
-import GestionParents from "./pages/GestionParents.jsx";
-import GestionPaiements from "./pages/GestionPaiements.jsx";
-import GestionBulletins from "./pages/GestionBulletins.jsx";
-import EmploiDuTemps from "./pages/EmploiDuTemps.jsx";
-import Messagerie from "./pages/Messagerie.jsx";
-import GestionNotes from "./pages/GestionNotes.jsx";
-import GestionAbsences from "./pages/GestionAbsences.jsx";
-import Evenements from "./pages/Evenements.jsx";
-import GestionConges from "./pages/GestionConges.jsx";
-import SituationFinanciere from "./pages/SituationFinanciere.jsx";
-import FicheEleve from "./pages/FicheEleve.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import Spinner from "./components/Spinner.jsx";
+
+// Chaque page est telechargee a sa premiere ouverture : l'ecran de connexion
+// s'affiche vite meme avec une connexion mobile lente.
+const DemandeAcces = lazy(function () { return import("./pages/DemandeAcces.jsx"); });
+const GestionDemandesAcces = lazy(function () { return import("./pages/GestionDemandesAcces.jsx"); });
+const Dashboard = lazy(function () { return import("./pages/Dashboard.jsx"); });
+const ElevesParClasse = lazy(function () { return import("./pages/ElevesParClasse.jsx"); });
+const Annonces = lazy(function () { return import("./pages/Annonces.jsx"); });
+const ParametresEcole = lazy(function () { return import("./pages/ParametresEcole.jsx"); });
+const SuiviSaisie = lazy(function () { return import("./pages/SuiviSaisie.jsx"); });
+const ImportEleves = lazy(function () { return import("./pages/ImportEleves.jsx"); });
+const GestionClasses = lazy(function () { return import("./pages/GestionClasses.jsx"); });
+const GestionMatieres = lazy(function () { return import("./pages/GestionMatieres.jsx"); });
+const GestionEnseignants = lazy(function () { return import("./pages/GestionEnseignants.jsx"); });
+const GestionParents = lazy(function () { return import("./pages/GestionParents.jsx"); });
+const GestionPaiements = lazy(function () { return import("./pages/GestionPaiements.jsx"); });
+const GestionBulletins = lazy(function () { return import("./pages/GestionBulletins.jsx"); });
+const EmploiDuTemps = lazy(function () { return import("./pages/EmploiDuTemps.jsx"); });
+const Messagerie = lazy(function () { return import("./pages/Messagerie.jsx"); });
+const GestionNotes = lazy(function () { return import("./pages/GestionNotes.jsx"); });
+const GestionAbsences = lazy(function () { return import("./pages/GestionAbsences.jsx"); });
+const Evenements = lazy(function () { return import("./pages/Evenements.jsx"); });
+const GestionConges = lazy(function () { return import("./pages/GestionConges.jsx"); });
+const SituationFinanciere = lazy(function () { return import("./pages/SituationFinanciere.jsx"); });
+const FicheEleve = lazy(function () { return import("./pages/FicheEleve.jsx"); });
 
 function lirePageDepuisUrl() {
   const hash = window.location.hash.replace(/^#\//, "");
-  return hash || "dashboard";
+  // Adresses des pages publiques (liens du site vitrine) : une personne deja
+  // connectee arrive sur son tableau de bord.
+  if (!hash || hash === "connexion" || (hash === "demande-acces" && obtenirTokenStocke())) return "dashboard";
+  return hash;
 }
 
 export default function App() {
@@ -40,7 +47,7 @@ export default function App() {
   const [role, setRole] = useState(obtenirRoleStocke());
   const [page, setPage] = useState(lirePageDepuisUrl());
   const [parametres, setParametres] = useState(null);
-  const [etapesOnboarding, setEtapesOnboarding] = useState(null);
+  const [sessionExpiree, setSessionExpiree] = useState(false);
   const [menuMobileOuvert, setMenuMobileOuvert] = useState(false);
   const [langue, setLangue] = useState(function () {
     return localStorage.getItem("magnificat_langue") === "en" ? "en" : "fr";
@@ -101,31 +108,8 @@ export default function App() {
 
   useEffect(chargerParametres, [token]);
 
-  useEffect(function () {
-    if (token && role === "administrateur") {
-      Promise.all([
-        lister("classes", token),
-        lister("enseignants", token),
-        lister("eleves", token),
-      ]).then(function (resultats) {
-        const classes = resultats[0];
-        const enseignants = resultats[1];
-        const eleves = resultats[2];
-        const auMoinsUnEnseignantAffecte = enseignants.some(function (e) {
-          return (e.classes || []).length > 0 && (e.matieres || []).length > 0;
-        });
-        setEtapesOnboarding({
-          identite: !!(parametres && parametres.nom_ecole && parametres.adresse),
-          classes: classes.length > 0,
-          equipe: enseignants.length > 0,
-          eleves: eleves.length > 0,
-          attribution: auMoinsUnEnseignantAffecte,
-        });
-      }).catch(function () {});
-    }
-  }, [token, role, parametres]);
-
   const gererConnexion = function (tok, user, r) {
+    setSessionExpiree(false);
     setToken(tok);
     setUtilisateur(user);
     setRole(r);
@@ -139,16 +123,26 @@ export default function App() {
     setUtilisateur(null);
     setRole(null);
     setParametres(null);
-    setEtapesOnboarding(null);
     window.location.hash = "";
   };
 
+  useEffect(function () {
+    const gererExpiration = function () {
+      setSessionExpiree(true);
+      seDeconnecter();
+    };
+    window.addEventListener(EVENEMENT_SESSION_EXPIREE, gererExpiration);
+    return function () { window.removeEventListener(EVENEMENT_SESSION_EXPIREE, gererExpiration); };
+  }, []);
+
   if (!token) {
     if (page === "demande-acces") {
-      return <DemandeAcces langue={langue} onChangerLangue={changerLangue} />;
+      return <Suspense fallback={<Spinner />}><DemandeAcces langue={langue} onChangerLangue={changerLangue} /></Suspense>;
     }
-    return <Login onConnecte={gererConnexion} langue={langue} onChangerLangue={changerLangue} />;
+    return <Login onConnecte={gererConnexion} sessionExpiree={sessionExpiree} langue={langue} onChangerLangue={changerLangue} />;
   }
+
+  const anneeActive = parametres ? parametres.annee_scolaire_active : "";
 
   let contenuPage;
   if (page === "dashboard") {
@@ -164,7 +158,7 @@ export default function App() {
   } else if (page === "import") {
     contenuPage = <ImportEleves token={token} />;
   } else if (page === "classes-gestion") {
-    contenuPage = <GestionClasses token={token} />;
+    contenuPage = <GestionClasses token={token} anneeActive={anneeActive} />;
   } else if (page === "matieres-gestion") {
     contenuPage = <GestionMatieres token={token} />;
   } else if (page === "enseignants-gestion") {
@@ -172,13 +166,13 @@ export default function App() {
   } else if (page === "parents-gestion") {
     contenuPage = <GestionParents token={token} />;
   } else if (page === "paiements-gestion" || page === "paiements") {
-    contenuPage = <GestionPaiements token={token} role={role} />;
+    contenuPage = <GestionPaiements token={token} role={role} anneeActive={anneeActive} />;
   } else if (page === "bulletins") {
     contenuPage = <GestionBulletins token={token} role={role} />;
   } else if (page === "demandes-acces") {
     contenuPage = <GestionDemandesAcces token={token} />;
   } else if (page === "emploi-du-temps") {
-    contenuPage = <EmploiDuTemps token={token} role={role} />;
+    contenuPage = <EmploiDuTemps token={token} role={role} parametres={parametres} />;
   } else if (page === "messagerie") {
     contenuPage = <Messagerie token={token} role={role} />;
   } else if (page === "notes") {
@@ -204,11 +198,19 @@ export default function App() {
   const onglets = ONGLETS_PAR_ROLE[role] || ["dashboard"];
   const acces_autorise = page === "dashboard" || onglets.indexOf(page) !== -1 || page.indexOf("fiche-eleve/") === 0
     || (role === "administrateur" && (page === "paiements" || page === "paiements-gestion"));
+  const page_connue = page.indexOf("fiche-eleve/") === 0 || page === "paiements"
+    || Object.values(ONGLETS_PAR_ROLE).some(function (liste) { return liste.indexOf(page) !== -1; });
   if (!acces_autorise) {
+    const anglais = langue === "en";
     contenuPage = (
-      <div className="mag-card" style={{ maxWidth: "520px", textAlign: "center", padding: "2.5rem" }}>
-        <div className="mag-stat-label" style={{ color: "var(--red-600)", marginBottom: "0.6rem" }}>{langue === "en" ? "Access denied" : "Acces refuse"}</div>
-        <p style={{ color: "var(--ink-600)" }}>{langue === "en" ? "You do not have permission to access this page." : "Vous n'avez pas les droits necessaires pour acceder a cette page."}</p>
+      <div className="mag-card" style={{ maxWidth: "520px", margin: "3rem auto", textAlign: "center", padding: "2.5rem" }}>
+        <div className="mag-stat-label" style={{ color: "var(--red-600)", marginBottom: "0.6rem" }}>{page_connue ? (anglais ? "Access denied" : "Accès refusé") : (anglais ? "Page not found" : "Page introuvable")}</div>
+        <p style={{ color: "var(--ink-600)" }}>{page_connue
+          ? (anglais ? "You do not have permission to access this page." : "Vous n'avez pas les droits nécessaires pour accéder à cette page.")
+          : (anglais ? "This address does not match any page." : "Cette adresse ne correspond à aucune page de l'application.")}</p>
+        <button type="button" className="mag-btn-primary" onClick={function () { window.location.hash = "#/dashboard"; }}>
+          {anglais ? "Back to dashboard" : "Retour au tableau de bord"}
+        </button>
       </div>
     );
   }
@@ -221,6 +223,7 @@ export default function App() {
         role={role}
         langue={langue}
         nomEcole={nomEcole}
+        anneeActive={anneeActive}
         logoUrl={parametres ? parametres.logo : null}
         onDeconnexion={seDeconnecter}
         mobileOuvert={menuMobileOuvert}
@@ -236,7 +239,7 @@ export default function App() {
         />
         <main className="react-contenu" key={page}>
           <ErrorBoundary clePage={page}>
-            {contenuPage}
+            <Suspense fallback={<Spinner texte="Chargement..." />}>{contenuPage}</Suspense>
           </ErrorBoundary>
         </main>
       </div>

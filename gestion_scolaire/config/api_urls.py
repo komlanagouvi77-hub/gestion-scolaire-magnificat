@@ -100,16 +100,19 @@ def custom_api_exception_handler(exc, context):
     """
     from rest_framework.views import exception_handler
     from rest_framework.response import Response
-    import logging, traceback
+    import logging
+    import uuid
 
     response = exception_handler(exc, context)
     if response is None:
-        logging.getLogger("django.request").exception("Exception API non capturee : %s", exc)
+        # Le detail technique va dans les journaux du serveur, jamais au client.
+        # Le code permet a l'administrateur de retrouver l'erreur correspondante.
+        code = uuid.uuid4().hex[:8].upper()
+        logging.getLogger("django.request").error("Exception API non capturee [%s]", code, exc_info=exc)
         return Response(
             {
-                "detail": f"Erreur serveur ({type(exc).__name__}) : {str(exc)}",
-                "error_type": type(exc).__name__,
-                "traceback": traceback.format_exc(),
+                "detail": f"Une erreur interne est survenue. Reessayez plus tard ou communiquez ce code a l'administration : {code}.",
+                "code_erreur": code,
             },
             status=500,
         )

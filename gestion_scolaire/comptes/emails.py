@@ -61,7 +61,7 @@ def _logo_embarque(parametres):
             image.add_header("Content-Disposition", "inline", filename="logo.png")
             return "logo_ecole", image
         except Exception:
-            logger.exception("Impossible de lire le logo de l'etablissement pour l'email")
+            logger.exception("Impossible de lire le logo de l'établissement pour l'email")
 
     # Repli automatique sur le logo par defaut de l'etablissement
     for chemin in [
@@ -177,7 +177,7 @@ def _envoyer_email_html(gabarit, contexte, sujet, texte_brut, destinataire):
                 "Le plan gratuit de Render bloque les connexions SMTP sortantes (port 587). "
                 "L'envoi direct fonctionne en local sur votre PC ou via une clé API gratuite Brevo/Resend en HTTPS."
             )
-        logger.exception("Echec de l'envoi d'un email de demande d'acces a %s : %s", destinataire, msg_err)
+        logger.exception("Échec de l'envoi d'un email de demande d'accès à %s : %s", destinataire, msg_err)
         return False, msg_err
 
 
@@ -187,11 +187,11 @@ def envoyer_email_demande_approuvee(demande):
     platform_url = getattr(settings, "PLATFORM_URL", "https://gestion-scolaire-magnificat-vcov.onrender.com/app/")
     texte_brut = (
         f"Bonjour {prenom},\n\n"
-        f"Votre demande d'acces a l'espace {type_compte_label} du Complexe Scolaire Magnificat a ete approuvee par l'administration.\n"
+        f"Votre demande d'accès à l'espace {type_compte_label} du Complexe Scolaire Magnificat a été approuvée par l'administration.\n"
         f"Votre compte est desormais actif. Connectez-vous avec le nom d'utilisateur et le "
         f"mot de passe que vous avez choisis lors de votre demande.\n\n"
         f"Nom d'utilisateur : {demande.username_souhaite}\n"
-        f"Acceder a la plateforme : {platform_url}\n\n"
+        f"Accéder à la plateforme : {platform_url}\n\n"
         f"Contacts : (+228) 92 19 02 56 / 92 63 55 85 / 99 48 88 21\n"
         f"Email : collegemagnificat2024@gmail.com\n\n"
         f"Cordialement,\nComplexe Scolaire Magnificat"
@@ -199,7 +199,7 @@ def envoyer_email_demande_approuvee(demande):
     return _envoyer_email_html(
         "comptes/emails/demande_approuvee.html",
         {"prenom": prenom, "type_compte_label": type_compte_label, "username": demande.username_souhaite, "couleur_bandeau": COULEUR_APPROUVEE},
-        "Votre compte a ete cree - Complexe Scolaire Magnificat",
+        "Votre compte a été créé - Complexe Scolaire Magnificat",
         texte_brut,
         demande.email,
     )
@@ -211,17 +211,17 @@ def envoyer_email_demande_refusee(demande):
     motif_ligne = ("\n\nMotif indique par l'administration : " + demande.motif_refus) if demande.motif_refus else ""
     texte_brut = (
         f"Bonjour {prenom},\n\n"
-        f"Nous vous informons que votre demande d'acces a l'espace {type_compte_label} "
-        f"n'a pas ete retenue par l'administration.{motif_ligne}\n\n"
-        f"Pour toute question, veuillez contacter directement l'etablissement :\n"
-        f"Telephone : (+228) 92 19 02 56 / 92 63 55 85 / 99 48 88 21\n"
+        f"Nous vous informons que votre demande d'accès à l'espace {type_compte_label} "
+        f"n'a pas été retenue par l'administration.{motif_ligne}\n\n"
+        f"Pour toute question, veuillez contacter directement l'établissement :\n"
+        f"Téléphone : (+228) 92 19 02 56 / 92 63 55 85 / 99 48 88 21\n"
         f"Email : collegemagnificat2024@gmail.com\n\n"
         f"Cordialement,\nComplexe Scolaire Magnificat"
     )
     return _envoyer_email_html(
         "comptes/emails/demande_refusee.html",
         {"prenom": prenom, "type_compte_label": type_compte_label, "motif": demande.motif_refus, "couleur_bandeau": COULEUR_REFUSEE},
-        "Votre demande d'acces - Complexe Scolaire Magnificat",
+        "Votre demande d'accès - Complexe Scolaire Magnificat",
         texte_brut,
         demande.email,
     )

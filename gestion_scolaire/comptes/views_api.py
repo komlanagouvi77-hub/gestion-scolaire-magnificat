@@ -118,7 +118,7 @@ class ConnexionSecuriseeView(APIView):
 connexion_securisee_view = ConnexionSecuriseeView.as_view()
 
 from .emails import envoyer_email_demande_approuvee, envoyer_email_demande_refusee
-from .models import DemandeConge, DemandeInscription, Enseignant, Parametres, Parent
+from .models import DemandeConge, DemandeInscription, Enseignant, Parametres, Parent, Utilisateur
 from .serializers import (
     DemandeCongeSerializer,
     DemandeInscriptionSerializer,
@@ -208,7 +208,7 @@ def parametres_ecole(request):
 
     if request.method == "PUT":
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Seul un administrateur peut modifier ces parametres."}, status=403)
+            return Response({"detail": "Seul un administrateur peut modifier ces paramètres."}, status=403)
         serializer = ParametresSerializer(parametres, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -238,11 +238,18 @@ def identite_publique_ecole(request):
     if parametres.logo:
         logo_url = request.build_absolute_uri(parametres.logo.url)
 
-    from scolarite.models import Eleve, Classe
+    from scolarite.models import Bulletin, Classe, Eleve
     from comptes.models import Enseignant
     total_eleves = Eleve.objects.count()
     total_classes = Classe.objects.count()
     total_enseignants = Enseignant.objects.count()
+
+    # Part des bulletins emis avec une moyenne >= 10. None tant qu'il n'y en a aucun.
+    bulletins = Bulletin.objects.count()
+    taux_reussite = None
+    if bulletins:
+        taux = 100 * Bulletin.objects.filter(moyenne_generale__gte=10).count() / bulletins
+        taux_reussite = f"{taux:.1f}%"
 
     return Response({
         "nom_ecole": parametres.nom_ecole,
@@ -256,7 +263,7 @@ def identite_publique_ecole(request):
             "total_eleves": total_eleves,
             "total_classes": total_classes,
             "total_enseignants": total_enseignants,
-            "taux_reussite": "98.5%",
+            "taux_reussite": taux_reussite,
             "taux_certifie_qr": "100%",
         },
     })
@@ -264,7 +271,7 @@ def identite_publique_ecole(request):
 
 def _verifier_administrateur(request):
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Reserve a l'administrateur.")
+        raise PermissionDenied("Réservé à l'administrateur.")
 
 
 class EnseignantViewSet(viewsets.ModelViewSet):
@@ -357,17 +364,31 @@ class DemandeCongeViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         utilisateur = self.request.user
         if not (hasattr(utilisateur, "administrateur") or hasattr(utilisateur, "enseignant")):
-            raise PermissionDenied("Seul un membre du personnel peut demander un conge.")
+            raise PermissionDenied("Seul un membre du personnel peut demander un congé.")
         serializer.save(demandeur=utilisateur)
+
+    def _verifier_encore_modifiable(self, demande):
+        if demande.demandeur_id != self.request.user.pk:
+            raise PermissionDenied("Seul le demandeur peut modifier ou annuler cette demande de congé.")
+        if demande.statut != DemandeConge.STATUT_EN_ATTENTE:
+            raise PermissionDenied("Cette demande de congé a déjà été traitée : elle ne peut plus être modifiée.")
+
+    def perform_update(self, serializer):
+        self._verifier_encore_modifiable(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._verifier_encore_modifiable(instance)
+        instance.delete()
 
     @action(detail=True, methods=["post"], url_path="approuver")
     def approuver(self, request, pk=None):
         _verifier_administrateur(request)
         demande = get_object_or_404(DemandeConge, pk=pk)
         if demande.demandeur_id == request.user.pk:
-            raise PermissionDenied("Vous ne pouvez pas approuver votre propre demande de conge.")
+            raise PermissionDenied("Vous ne pouvez pas approuver votre propre demande de congé.")
         if demande.statut != DemandeConge.STATUT_EN_ATTENTE:
-            raise PermissionDenied("Cette demande de conge a deja ete traitee.")
+            raise PermissionDenied("Cette demande de congé a déjà été traitée.")
         demande.statut = DemandeConge.STATUT_APPROUVEE
         demande.traite_par = request.user
         demande.save()
@@ -378,9 +399,9 @@ class DemandeCongeViewSet(viewsets.ModelViewSet):
         _verifier_administrateur(request)
         demande = get_object_or_404(DemandeConge, pk=pk)
         if demande.demandeur_id == request.user.pk:
-            raise PermissionDenied("Vous ne pouvez pas refuser votre propre demande de conge.")
+            raise PermissionDenied("Vous ne pouvez pas refuser votre propre demande de congé.")
         if demande.statut != DemandeConge.STATUT_EN_ATTENTE:
-            raise PermissionDenied("Cette demande de conge a deja ete traitee.")
+            raise PermissionDenied("Cette demande de congé a déjà été traitée.")
         demande.statut = DemandeConge.STATUT_REFUSEE
         demande.traite_par = request.user
         demande.save()
@@ -415,35 +436,20 @@ class DemandeInscriptionViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Reserve a l'administrateur."}, status=403)
+            return Response({"detail": "Réservé à l'administrateur."}, status=403)
         return super().list(request, *args, **kwargs)
-
-    def create(self, request, *args, **kwargs):
-        return super().create(request, *args, **kwargs)
-
-    def perform_create(self, serializer):
-        demande = serializer.save()
-        # Notification instantanee automatique dans l'espace Administrateur
-        try:
-            from communication.models import Message
-            from comptes.models import Administrateur
-            admins = Administrateur.objects.all()
-            type_libelle = "Parent d'élève" if demande.type_compte == "parent" else "Enseignant"
-            for adm in admins:
-                Message.objects.create(
-                    expediteur=adm,
-                    destinataire=adm,
-                    contenu=f"[Nouveau dossier Web] Demande d'accès {type_libelle} reçue de {demande.last_name} {demande.first_name} (Tél: {demande.telephone}). En attente de validation.",
-                )
-        except Exception:
-            pass
 
     @action(detail=True, methods=["post"], url_path="approuver")
     def approuver(self, request, pk=None):
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Reserve a l'administrateur."}, status=403)
+            return Response({"detail": "Réservé à l'administrateur."}, status=403)
 
         demande = get_object_or_404(DemandeInscription, pk=pk, statut=DemandeInscription.STATUT_EN_ATTENTE)
+        if Utilisateur.objects.filter(username__iexact=demande.username_souhaite).exists():
+            return Response(
+                {"detail": "Ce nom d'utilisateur a été attribué entre-temps. Refusez la demande en invitant la personne à en choisir un autre."},
+                status=400,
+            )
 
         if demande.type_compte == DemandeInscription.TYPE_ENSEIGNANT:
             compte = Enseignant(
@@ -494,7 +500,7 @@ class DemandeInscriptionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="refuser")
     def refuser(self, request, pk=None):
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Reserve a l'administrateur."}, status=403)
+            return Response({"detail": "Réservé à l'administrateur."}, status=403)
 
         demande = get_object_or_404(DemandeInscription, pk=pk, statut=DemandeInscription.STATUT_EN_ATTENTE)
         demande.statut = DemandeInscription.STATUT_REFUSEE
@@ -502,7 +508,7 @@ class DemandeInscriptionViewSet(viewsets.ModelViewSet):
         demande.motif_refus = request.data.get("motif_refus", "")
         demande.save()
         succes_email, err_email = envoyer_email_demande_refusee(demande)
-        return Response({"detail": "Demande refusee.", "email_envoye": succes_email}, status=200)
+        return Response({"detail": "Demande refusée.", "email_envoye": succes_email}, status=200)
 
 
 @extend_schema(
@@ -528,20 +534,18 @@ def tester_envoi_email(request):
     Accessible uniquement aux administrateurs.
     """
     if not hasattr(request.user, "administrateur"):
-        return Response({"detail": "Reserve a l'administrateur."}, status=403)
+        return Response({"detail": "Réservé à l'administrateur."}, status=403)
 
     from django.conf import settings
     from .emails import envoyer_email_demande_approuvee
     from .models import DemandeInscription
 
-    pwd = settings.EMAIL_HOST_PASSWORD or ""
     info = {
         "EMAIL_HOST": settings.EMAIL_HOST,
         "EMAIL_PORT": settings.EMAIL_PORT,
         "EMAIL_USE_TLS": settings.EMAIL_USE_TLS,
         "EMAIL_HOST_USER": settings.EMAIL_HOST_USER,
-        "EMAIL_HOST_PASSWORD_len": len(pwd),
-        "EMAIL_HOST_PASSWORD_masked": f"{pwd[:3]}...{pwd[-3:]}" if len(pwd) >= 6 else ("SET" if pwd else "EMPTY"),
+        "EMAIL_HOST_PASSWORD_defini": bool(settings.EMAIL_HOST_PASSWORD),
         "DEFAULT_FROM_EMAIL": settings.DEFAULT_FROM_EMAIL,
     }
 

@@ -11,12 +11,14 @@ django.setup()
 
 from django.db import transaction
 from django.contrib.auth import get_user_model
+from comptes.comptes_demo import mot_de_passe_demo
 from comptes.models import Administrateur, Enseignant, Parent, DemandeConge, DemandeInscription, Parametres
 from scolarite.models import Classe, Matiere, Eleve, Note, Bulletin, Absence, Cours
 from paiements.models import FraisScolarite, Paiement
 from communication.models import Annonce, Evenement, Message
 
 def enrichir():
+    mot_de_passe = mot_de_passe_demo()
     print("Demarrage de l'enrichissement ultra-pro des profils...")
 
     with transaction.atomic():
@@ -50,14 +52,14 @@ def enrichir():
             admin_user = Administrateur.objects.create_superuser(
                 username="admin",
                 email="admin@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Georges",
                 last_name="AGOUVI",
                 service="Direction Générale",
                 telephone="+228 90 00 00 00",
             )
         else:
-            admin_user.set_password("DemoMagnificat2026!")
+            admin_user.set_password(mot_de_passe)
             admin_user.first_name = "Georges"
             admin_user.last_name = "AGOUVI"
             admin_user.service = "Direction Générale"
@@ -68,14 +70,14 @@ def enrichir():
             demo_admin = Administrateur.objects.create_superuser(
                 username="demo_admin",
                 email="demo_admin@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Georges",
                 last_name="AGOUVI",
                 service="Censure & Direction Pédagogique",
                 telephone="+228 92 19 02 56",
             )
         else:
-            demo_admin.set_password("DemoMagnificat2026!")
+            demo_admin.set_password(mot_de_passe)
             demo_admin.first_name = "Georges"
             demo_admin.last_name = "AGOUVI"
             demo_admin.save()
@@ -87,14 +89,14 @@ def enrichir():
             prof_math = Enseignant.objects.create_user(
                 username="demo_prof",
                 email="demo_prof@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="T. G.",
                 last_name="DATEY-AMOUSSOU",
                 specialite="Mathématiques",
                 telephone="+228 91 11 22 33",
             )
         else:
-            prof_math.set_password("DemoMagnificat2026!")
+            prof_math.set_password(mot_de_passe)
             prof_math.first_name = "T. G."
             prof_math.last_name = "DATEY-AMOUSSOU"
             prof_math.specialite = "Mathématiques"
@@ -108,14 +110,14 @@ def enrichir():
             prof_fr = Enseignant.objects.create_user(
                 username="prof_francais",
                 email="prof.francais@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Atakuma Komi",
                 last_name="MENSAH",
                 specialite="Français",
                 telephone="+228 91 22 33 44",
             )
         else:
-            prof_fr.set_password("DemoMagnificat2026!")
+            prof_fr.set_password(mot_de_passe)
             prof_fr.first_name = "Atakuma Komi"
             prof_fr.last_name = "MENSAH"
             prof_fr.specialite = "Français"
@@ -129,14 +131,14 @@ def enrichir():
             prof_ang = Enseignant.objects.create_user(
                 username="prof_anglais",
                 email="prof.anglais@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Yawo Joseph",
                 last_name="GBODZISI",
                 specialite="Anglais",
                 telephone="+228 91 33 44 55",
             )
         else:
-            prof_ang.set_password("DemoMagnificat2026!")
+            prof_ang.set_password(mot_de_passe)
             prof_ang.first_name = "Yawo Joseph"
             prof_ang.last_name = "GBODZISI"
             prof_ang.specialite = "Anglais"
@@ -150,14 +152,14 @@ def enrichir():
             prof_sc = Enseignant.objects.create_user(
                 username="prof_sciences",
                 email="prof.sciences@magnificat-scolaire.tg",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Claude",
                 last_name="ADJEODA",
                 specialite="Phys-Chimie-Tech",
                 telephone="+228 91 44 55 66",
             )
         else:
-            prof_sc.set_password("DemoMagnificat2026!")
+            prof_sc.set_password(mot_de_passe)
             prof_sc.first_name = "Claude"
             prof_sc.last_name = "ADJEODA"
             prof_sc.specialite = "Phys-Chimie-Tech"
@@ -218,14 +220,14 @@ def enrichir():
             demo_parent = Parent.objects.create_user(
                 username="demo_parent",
                 email="parent.mensah@gmail.com",
-                password="DemoMagnificat2026!",
+                password=mot_de_passe,
                 first_name="Akouvi",
                 last_name="MENSAH",
                 profession="Commerçante",
                 telephone="+228 92 34 56 78",
             )
         else:
-            demo_parent.set_password("DemoMagnificat2026!")
+            demo_parent.set_password(mot_de_passe)
             demo_parent.first_name = "Akouvi"
             demo_parent.last_name = "MENSAH"
             demo_parent.profession = "Commerçante"
@@ -311,11 +313,12 @@ def enrichir():
 
         print("Notes et evaluations enregistrees.")
 
-        # 9. BULLETINS OFFICIELS
+        # 9. BULLETINS OFFICIELS (moyennes calculees a partir des notes ci-dessus)
+        from scolarite.services import _calculer_moyenne_generale
         b_afi, _ = Bulletin.objects.update_or_create(
             eleve=e_afi, trimestre=1,
             defaults={
-                "moyenne_generale": Decimal("16.63"),
+                "moyenne_generale": _calculer_moyenne_generale(list(Note.objects.filter(eleve=e_afi, trimestre=1).select_related("matiere"))),
                 "rang": 1,
                 "effectif_classe": cl3.eleves.count(),
                 "decision_conseil": "Tableau d'Honneur avec Félicitations du Conseil.",
@@ -324,7 +327,7 @@ def enrichir():
         Bulletin.objects.update_or_create(
             eleve=e_koffi, trimestre=1,
             defaults={
-                "moyenne_generale": Decimal("13.75"),
+                "moyenne_generale": _calculer_moyenne_generale(list(Note.objects.filter(eleve=e_koffi, trimestre=1).select_related("matiere"))),
                 "rang": 2,
                 "effectif_classe": cl3.eleves.count(),
                 "decision_conseil": "Encouragements du Conseil.",
@@ -427,7 +430,7 @@ def enrichir():
             username_souhaite="parent_sossou",
             defaults={
                 "type_compte": "parent",
-                "mot_de_passe_hache": make_password("DemoMagnificat2026!"),
+                "mot_de_passe_hache": make_password(mot_de_passe),
                 "first_name": "Koffi",
                 "last_name": "SOSSOU",
                 "email": "koffi.sossou@gmail.com",

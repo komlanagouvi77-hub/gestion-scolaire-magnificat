@@ -213,6 +213,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (resp.ok) {
           var cert = await resp.json();
+          if (cert.code_requis) {
+            conteneurResultatVerif.innerHTML = '<div class="mag-alerte" style="margin-top:12px;">' + echapperHtml(cert.detail) + '</div>';
+            return;
+          }
           var htmlCert = '<div class="mag-certificat-carte">';
           htmlCert += '  <div class="mag-certificat-header">';
           htmlCert += '    <div class="mag-sceau-badge">';

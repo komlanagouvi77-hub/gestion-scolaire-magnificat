@@ -12,15 +12,15 @@ class ParametresForm(forms.ModelForm):
             "cachet", "signature", "nom_signataire", "titre_signataire",
         ]
         labels = {
-            "nom_ecole": "Nom de l'ecole",
-            "logo": "Logo de l'ecole",
+            "nom_ecole": "Nom de l'école",
+            "logo": "Logo de l'école",
             "adresse": "Adresse",
-            "telephone": "Telephone",
+            "telephone": "Téléphone",
             "email": "Email",
-            "annee_scolaire_active": "Annee scolaire active",
-            "systeme_periodes": "Systeme de periodes",
+            "annee_scolaire_active": "Année scolaire active",
+            "systeme_periodes": "Système de périodes",
             "cachet": "Cachet officiel (imprime sur les bulletins)",
-            "signature": "Signature du chef d'etablissement",
+            "signature": "Signature du chef d'établissement",
             "nom_signataire": "Nom complet du signataire",
             "titre_signataire": "Titre du signataire",
         }
@@ -43,11 +43,11 @@ class EnseignantCreationForm(forms.ModelForm):
         fields = ["username", "first_name", "last_name", "email", "telephone", "specialite", "signature", "matieres", "classes"]
         labels = {
             "username": "Nom d'utilisateur",
-            "first_name": "Prenom",
+            "first_name": "Prénom",
             "last_name": "Nom",
             "email": "Email",
-            "telephone": "Telephone",
-            "specialite": "Specialite",
+            "telephone": "Téléphone",
+            "specialite": "Spécialité",
             "signature": "Signature ou paraphe numérisé",
         }
         widgets = {
@@ -81,11 +81,11 @@ class EnseignantModificationForm(forms.ModelForm):
         model = Enseignant
         fields = ["first_name", "last_name", "email", "telephone", "specialite", "signature", "matieres", "classes"]
         labels = {
-            "first_name": "Prenom",
+            "first_name": "Prénom",
             "last_name": "Nom",
             "email": "Email",
-            "telephone": "Telephone",
-            "specialite": "Specialite",
+            "telephone": "Téléphone",
+            "specialite": "Spécialité",
             "signature": "Signature ou paraphe numérisé",
         }
         widgets = {
@@ -115,10 +115,10 @@ class ParentCreationForm(forms.ModelForm):
         fields = ["username", "first_name", "last_name", "email", "telephone", "profession", "eleves"]
         labels = {
             "username": "Nom d'utilisateur",
-            "first_name": "Prenom",
+            "first_name": "Prénom",
             "last_name": "Nom",
             "email": "Email",
-            "telephone": "Telephone",
+            "telephone": "Téléphone",
             "profession": "Profession",
             "eleves": "Enfant(s)",
         }
@@ -147,10 +147,10 @@ class ParentModificationForm(forms.ModelForm):
         model = Parent
         fields = ["first_name", "last_name", "email", "telephone", "profession", "eleves"]
         labels = {
-            "first_name": "Prenom",
+            "first_name": "Prénom",
             "last_name": "Nom",
             "email": "Email",
-            "telephone": "Telephone",
+            "telephone": "Téléphone",
             "profession": "Profession",
             "eleves": "Enfant(s)",
         }
@@ -167,6 +167,8 @@ class ParentModificationForm(forms.ModelForm):
             parent.save()
             self.save_m2m()
         return parent
+
+
 class DemandeInscriptionForm(forms.ModelForm):
     """
     Formulaire public de demande d'acces (Enseignant ou Parent). Le mot de
@@ -175,8 +177,8 @@ class DemandeInscriptionForm(forms.ModelForm):
     """
 
     password = forms.CharField(
-        label="Mot de passe souhaite", widget=forms.PasswordInput, min_length=8,
-        help_text="Au moins 8 caracteres. Ce sera votre mot de passe si votre demande est approuvee.",
+        label="Mot de passe souhaité", widget=forms.PasswordInput, min_length=8,
+        help_text="Au moins 8 caractères. Ce sera votre mot de passe si votre demande est approuvée.",
     )
 
     class Meta:
@@ -187,58 +189,33 @@ class DemandeInscriptionForm(forms.ModelForm):
         ]
         labels = {
             "type_compte": "Je suis",
-            "username_souhaite": "Nom d'utilisateur souhaite",
-            "first_name": "Prenom",
+            "username_souhaite": "Nom d'utilisateur souhaité",
+            "first_name": "Prénom",
             "last_name": "Nom",
             "email": "Email",
-            "telephone": "Telephone",
-            "specialite": "Specialite (si Enseignant)",
+            "telephone": "Téléphone",
+            "specialite": "Spécialité (si Enseignant)",
             "profession": "Profession (si Parent)",
-            "matricules_enfants": "Matricule(s) de vos enfants (si Parent, separes par des virgules)",
+            "matricules_enfants": "Matricule(s) de vos enfants (si Parent, séparés par des virgules)",
         }
         widgets = {
             "type_compte": forms.RadioSelect(),
         }
 
-    def save(self, commit=True):
-        from django.contrib.auth.hashers import make_password
-        demande = super().save(commit=False)
-        demande.mot_de_passe_hache = make_password(self.cleaned_data["password"])
-        if commit:
-            demande.save()
-        return demande
-class DemandeInscriptionForm(forms.ModelForm):
-    """
-    Formulaire public de demande d'acces (Enseignant ou Parent). Le mot de
-    passe choisi est saisi une seule fois puis hache immediatement dans
-    save() : il n'est jamais conserve en clair, meme temporairement.
-    """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["type_compte"].choices = DemandeInscription.TYPE_CHOICES
 
-    password = forms.CharField(
-        label="Mot de passe souhaite", widget=forms.PasswordInput, min_length=8,
-        help_text="Au moins 8 caracteres. Ce sera votre mot de passe si votre demande est approuvee.",
-    )
-
-    class Meta:
-        model = DemandeInscription
-        fields = [
-            "type_compte", "username_souhaite", "password", "first_name", "last_name",
-            "email", "telephone", "specialite", "profession", "matricules_enfants",
-        ]
-        labels = {
-            "type_compte": "Je suis",
-            "username_souhaite": "Nom d'utilisateur souhaite",
-            "first_name": "Prenom",
-            "last_name": "Nom",
-            "email": "Email",
-            "telephone": "Telephone",
-            "specialite": "Specialite (si Enseignant)",
-            "profession": "Profession (si Parent)",
-            "matricules_enfants": "Matricule(s) de vos enfants (si Parent, separes par des virgules)",
-        }
-        widgets = {
-            "type_compte": forms.RadioSelect(),
-        }
+    def clean_username_souhaite(self):
+        from .models import Utilisateur
+        identifiant = self.cleaned_data["username_souhaite"].strip()
+        if Utilisateur.objects.filter(username__iexact=identifiant).exists():
+            raise forms.ValidationError("Ce nom d'utilisateur est déjà utilisé.")
+        if DemandeInscription.objects.filter(
+            username_souhaite__iexact=identifiant, statut=DemandeInscription.STATUT_EN_ATTENTE
+        ).exists():
+            raise forms.ValidationError("Une demande avec ce nom d'utilisateur est déjà en attente.")
+        return identifiant
 
     def save(self, commit=True):
         from django.contrib.auth.hashers import make_password

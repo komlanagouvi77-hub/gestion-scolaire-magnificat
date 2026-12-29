@@ -111,7 +111,7 @@ export default function GestionMatieres({ token }) {
         </div>
         {message ? <Alerte type={message.type}>{message.texte}</Alerte> : null}
         <form onSubmit={soumettre}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr)) 120px auto", gap: "0.85rem", alignItems: "flex-end" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.85rem", alignItems: "flex-end" }}>
             <div className="mag-field" style={{ margin: 0 }}>
               <label htmlFor="mat-nom" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569" }}>
                 Nom de la matière

@@ -238,6 +238,8 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
         rightMargin=0.75 * cm,
         topMargin=0.50 * cm,
         bottomMargin=0.50 * cm,
+        title=f"Bulletin du trimestre {bulletin.trimestre} - {bulletin.eleve}",
+        author="Complexe Scolaire Magnificat",
     )
 
     eleve = bulletin.eleve
@@ -258,7 +260,7 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
     racine_url = getattr(settings, "PLATFORM_URL", "https://gestion-scolaire-magnificat-vcov.onrender.com/app/").rstrip("/")
     if racine_url.endswith("/app"):
         racine_url = racine_url[:-4]
-    url_verification = f"{racine_url}/verifier/bulletin/{bulletin.id}/"
+    url_verification = f"{racine_url}/verifier/bulletin/{bulletin.id}/{bulletin.code_verification}/"
 
     # --- 1. EN-TETE OFFICIEL ---
     # Logo gauche
@@ -626,26 +628,22 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
         "<br/>".join(discipline_lignes),
         ParagraphStyle("Disc", fontSize=6.5, leading=8.2, fontName="Helvetica", textColor=colors.HexColor("#1E293B"))
     )
-    qr_bottom = _creer_qr_code(url_verification, taille=1.35 * cm)
-
+    # Texte a gauche, QR Code et numero certifie a droite : empiles, ils
+    # debordaient du cadre et le numero devenait illisible.
+    qr_bottom = _creer_qr_code(url_verification, taille=1.7 * cm)
     qr_id_p = Paragraph(
-        f"<font size='5.5' color='#475569'><b>N° CERTIFIÉ : #{bulletin.id}</b></font>",
-        ParagraphStyle("QrId", alignment=TA_CENTER, leading=6, fontName="Helvetica-Bold")
+        f"<b>N° CERTIFIÉ<br/>{bulletin.numero_certifie}</b>",
+        ParagraphStyle("QrId", alignment=TA_CENTER, fontSize=5.5, leading=6.5, fontName="Helvetica-Bold", textColor=colors.HexColor("#475569"))
     )
-
     cell_discipline = Table(
-        [
-            [disc_p],
-            [qr_bottom],
-            [qr_id_p],
-        ],
-        colWidths=[6.0 * cm],
-        rowHeights=[1.45 * cm, 1.25 * cm, 0.25 * cm],
+        [[disc_p, [qr_bottom, qr_id_p]]],
+        colWidths=[3.8 * cm, 2.2 * cm],
+        rowHeights=[2.75 * cm],
     )
     cell_discipline.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("ALIGN", (1, 0), (1, 0), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
         ("LEFTPADDING", (0, 0), (-1, -1), 1),
         ("RIGHTPADDING", (0, 0), (-1, -1), 1),

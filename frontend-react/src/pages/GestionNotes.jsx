@@ -72,6 +72,11 @@ function obtenirMention(valeurStr) {
   return { texte: "Insuffisant", classe: "mag-badge-rouge", couleur: "#DC2626", fond: "#FEE2E2" };
 }
 
+// Meme arrondi que le bulletin officiel (calculs.py) : au centieme, a chaque etape.
+function arrondir(valeur) {
+  return Math.round((valeur + 1e-9) * 100) / 100;
+}
+
 function VueNotesParent({ token }) {
   const [enfants, setEnfants] = useState([]);
   const [eleveId, setEleveId] = useState("");
@@ -101,7 +106,7 @@ function VueNotesParent({ token }) {
 
   useEffect(function () {
     if (!enfantActif) { setNotes([]); return; }
-    lister("notes", token)
+    lister("notes", token, { eleve: enfantActif.id, trimestre: trimestre })
       .then(function (res) {
         const toutes = Array.isArray(res) ? res : (res.results || []);
         const filtrees = toutes.filter(function (n) {
@@ -127,11 +132,11 @@ function VueNotesParent({ token }) {
       const matObj = matieres.find(function (m) { return String(m.id) === String(mid); }) || { nom: "Matière #" + mid, coefficient: 1 };
       const data = map[mid];
       const cc = [...data.interrogations, ...data.devoirs];
-      const moyCC = cc.length > 0 ? (cc.reduce((a, b) => a + b, 0) / cc.length) : null;
+      const moyCC = cc.length > 0 ? arrondir(cc.reduce((a, b) => a + b, 0) / cc.length) : null;
       const compo = data.compositions.length > 0 ? data.compositions[0] : null;
 
       let moyMatiere = null;
-      if (moyCC !== null && compo !== null) moyMatiere = (moyCC + compo) / 2;
+      if (moyCC !== null && compo !== null) moyMatiere = arrondir((moyCC + compo) / 2);
       else if (moyCC !== null) moyMatiere = moyCC;
       else if (compo !== null) moyMatiere = compo;
 
@@ -172,7 +177,7 @@ function VueNotesParent({ token }) {
       }
     });
     return {
-      mg: coefs > 0 ? (pts / coefs).toFixed(2) : null,
+      mg: coefs > 0 ? arrondir(pts / coefs).toFixed(2) : null,
       totalNotes: notes.length,
       nbMatieres: lignesMatieres.length,
     };
@@ -456,7 +461,7 @@ export default function GestionNotes({ token, role }) {
       return;
     }
     setChargementNotes(true);
-    lister("notes", token)
+    lister("notes", token, { classe: classeId, matiere: matiereId, trimestre: trimestre })
       .then(function (toutes) {
         const liste = Array.isArray(toutes) ? toutes : (toutes && Array.isArray(toutes.results) ? toutes.results : []);
         const filtreesClasseMatiere = liste.filter(function (n) {
@@ -537,6 +542,7 @@ export default function GestionNotes({ token, role }) {
     setEnCours(true);
     let enregistrees = 0;
     let echecs = 0;
+    let raison = "";
     try {
       for (const eleve of elevesDeLaClasse) {
         const saisie = (valeurs[eleve.id] || "").trim();
@@ -556,10 +562,11 @@ export default function GestionNotes({ token, role }) {
           enregistrees += 1;
         } catch (err) {
           echecs += 1;
+          raison = err.message;
         }
       }
       if (enregistrees > 0) {
-        lister("notes", token).then(function (toutes) {
+        lister("notes", token, { classe: classeId, matiere: matiereId, trimestre: trimestre }).then(function (toutes) {
           const liste = Array.isArray(toutes) ? toutes : (toutes && Array.isArray(toutes.results) ? toutes.results : []);
           const filtrees = liste.filter(function (n) {
             return String(n.matiere) === String(matiereId)
@@ -573,7 +580,7 @@ export default function GestionNotes({ token, role }) {
       }
       setMessage({
         type: echecs === 0 ? "succes" : "erreur",
-        texte: enregistrees + " note(s) enregistrée(s)" + (echecs > 0 ? ", " + echecs + " en erreur." : " avec succès."),
+        texte: enregistrees + (enregistrees > 1 ? " notes enregistrées" : " note enregistrée") + (echecs > 0 ? ", " + echecs + " en erreur : " + raison : " avec succès."),
       });
     } finally {
       setEnCours(false);
@@ -751,18 +758,19 @@ export default function GestionNotes({ token, role }) {
                         type="button"
                         onClick={function () { setTypeEvaluation(t.valeur); }}
                         style={{
-                          flex: 1,
+                          flex: "1 1 auto",
                           height: "100%",
                           border: "none",
                           background: actif ? "#FFFFFF" : "transparent",
                           color: actif ? "#1E3A8A" : "#64748B",
                           borderRadius: "4px",
                           fontWeight: actif ? 700 : 500,
-                          fontSize: "0.82rem",
+                          fontSize: "0.78rem",
                           cursor: "pointer",
                           boxShadow: actif ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
                           whiteSpace: "nowrap",
-                          padding: "0 0.4rem",
+                          padding: "0 0.3rem",
+                          minWidth: 0,
                           transition: "all 0.15s ease",
                         }}
                       >

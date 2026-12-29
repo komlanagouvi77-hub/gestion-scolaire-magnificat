@@ -249,7 +249,7 @@ export default function GestionEnseignants({ token }) {
                 onChange={function (e) { setUsername(e.target.value); }}
                 required
                 disabled={!!idEnEdition}
-                placeholder="Ex: kagouvi"
+                placeholder="Ex: prof.mensah"
                 style={{
                   width: "100%",
                   height: "38px",
@@ -326,7 +326,7 @@ export default function GestionEnseignants({ token }) {
                 type="text"
                 value={lastName}
                 onChange={function (e) { setLastName(e.target.value); }}
-                placeholder="Ex: AGOUVI"
+                placeholder="Ex: MENSAH"
                 style={{
                   width: "100%",
                   height: "38px",
@@ -350,7 +350,7 @@ export default function GestionEnseignants({ token }) {
                 type="text"
                 value={firstName}
                 onChange={function (e) { setFirstName(e.target.value); }}
-                placeholder="Ex: Komlan"
+                placeholder="Ex: Kofi"
                 style={{
                   width: "100%",
                   height: "38px",
@@ -374,7 +374,7 @@ export default function GestionEnseignants({ token }) {
                 type="text"
                 value={telephone}
                 onChange={function (e) { setTelephone(e.target.value); }}
-                placeholder="Ex: 90384025"
+                placeholder="Ex: 90 12 34 56"
                 style={{
                   width: "100%",
                   height: "38px",

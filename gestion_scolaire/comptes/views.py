@@ -82,18 +82,21 @@ def demander_conge_view(request):
 
     utilisateur = request.user
     if not (hasattr(utilisateur, "administrateur") or hasattr(utilisateur, "enseignant")):
-        raise PermissionDenied("Seul un membre du personnel peut demander un conge.")
+        raise PermissionDenied("Seul un membre du personnel peut demander un congé.")
 
     if request.method == "POST":
         date_debut = request.POST.get("date_debut")
         date_fin = request.POST.get("date_fin")
         motif = request.POST.get("motif", "").strip()
 
+        if date_debut and date_fin and date_fin < date_debut:  # format AAAA-MM-JJ
+            messages.error(request, "La date de fin doit être égale ou postérieure à la date de début.")
+            return redirect("comptes:mes_conges")
         if date_debut and date_fin and motif:
             DemandeConge.objects.create(
                 demandeur=utilisateur, date_debut=date_debut, date_fin=date_fin, motif=motif,
             )
-            messages.success(request, "Votre demande de conge a ete envoyee.")
+            messages.success(request, "Votre demande de congé a été envoyée.")
             return redirect("comptes:mes_conges")
         messages.error(request, "Merci de remplir tous les champs.")
 
@@ -116,7 +119,7 @@ def gerer_conges_view(request):
             demande.statut = DemandeConge.STATUT_REFUSEE
         demande.traite_par = request.user
         demande.save()
-        messages.success(request, "Demande mise a jour.")
+        messages.success(request, "Demande mise à jour.")
         return redirect("comptes:gerer_conges")
 
     demandes = DemandeConge.objects.select_related("demandeur").all()
@@ -145,7 +148,7 @@ def liste_enseignants_view(request):
         formulaire = EnseignantCreationForm(request.POST, request.FILES)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Compte enseignant cree avec succes.")
+            messages.success(request, "Compte enseignant créé avec succès.")
             return redirect("comptes:liste_enseignants")
     else:
         formulaire = EnseignantCreationForm()
@@ -166,7 +169,7 @@ def modifier_enseignant_view(request, enseignant_id):
         formulaire = EnseignantModificationForm(request.POST, request.FILES, instance=enseignant)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Enseignant mis a jour.")
+            messages.success(request, "Enseignant mis à jour.")
             return redirect("comptes:liste_enseignants")
     else:
         formulaire = EnseignantModificationForm(instance=enseignant)
@@ -185,7 +188,7 @@ def liste_parents_view(request):
         formulaire = ParentCreationForm(request.POST)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Compte parent cree avec succes.")
+            messages.success(request, "Compte parent créé avec succès.")
             return redirect("comptes:liste_parents")
     else:
         formulaire = ParentCreationForm()
@@ -206,7 +209,7 @@ def modifier_parent_view(request, parent_id):
         formulaire = ParentModificationForm(request.POST, instance=parent)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Parent mis a jour.")
+            messages.success(request, "Parent mis à jour.")
             return redirect("comptes:liste_parents")
     else:
         formulaire = ParentModificationForm(instance=parent)
@@ -226,7 +229,7 @@ def supprimer_enseignant_view(request, enseignant_id):
     enseignant = get_object_or_404(Enseignant, pk=enseignant_id)
     nom = enseignant.get_full_name() or enseignant.username
     enseignant.delete()
-    messages.success(request, f"Le compte de {nom} a ete supprime.")
+    messages.success(request, f"Le compte de {nom} a été supprimé.")
     return redirect("comptes:liste_enseignants")
 
 
@@ -242,7 +245,7 @@ def supprimer_parent_view(request, parent_id):
     parent = get_object_or_404(Parent, pk=parent_id)
     nom = parent.get_full_name() or parent.username
     parent.delete()
-    messages.success(request, f"Le compte de {nom} a ete supprime.")
+    messages.success(request, f"Le compte de {nom} a été supprimé.")
     return redirect("comptes:liste_parents")
 
 
@@ -263,7 +266,7 @@ def modifier_parametres_view(request):
         formulaire = ParametresForm(request.POST, request.FILES, instance=parametres)
         if formulaire.is_valid():
             formulaire.save()
-            messages.success(request, "Parametres de l'etablissement mis a jour.")
+            messages.success(request, "Paramètres de l'établissement mis à jour.")
             return redirect("comptes:modifier_parametres")
     else:
         formulaire = ParametresForm(instance=parametres)
@@ -317,12 +320,16 @@ def gerer_demandes_acces_view(request):
     """
     from .emails import envoyer_email_demande_approuvee, envoyer_email_demande_refusee
     from .forms import DemandeInscriptionForm
-    from .models import DemandeInscription, Enseignant, Parent
+    from .models import DemandeInscription, Enseignant, Parent, Utilisateur
     from scolarite.models import Eleve
 
     if request.method == "POST":
         demande = get_object_or_404(DemandeInscription, pk=request.POST.get("demande_id"), statut=DemandeInscription.STATUT_EN_ATTENTE)
         action = request.POST.get("action")
+
+        if action == "approuver" and Utilisateur.objects.filter(username__iexact=demande.username_souhaite).exists():
+            messages.error(request, "Ce nom d'utilisateur a été attribué entre-temps : refusez la demande.")
+            return redirect("comptes:gerer_demandes_acces")
 
         if action == "approuver":
             if demande.type_compte == DemandeInscription.TYPE_ENSEIGNANT:
@@ -349,7 +356,7 @@ def gerer_demandes_acces_view(request):
             demande.traite_par = request.user
             demande.save()
             envoyer_email_demande_approuvee(demande)
-            messages.success(request, f"Compte cree pour {demande.username_souhaite}.")
+            messages.success(request, f"Compte créé pour {demande.username_souhaite}.")
 
         elif action == "refuser":
             demande.statut = DemandeInscription.STATUT_REFUSEE
@@ -357,7 +364,7 @@ def gerer_demandes_acces_view(request):
             demande.motif_refus = request.POST.get("motif_refus", "").strip()
             demande.save()
             envoyer_email_demande_refusee(demande)
-            messages.success(request, "Demande refusee.")
+            messages.success(request, "Demande refusée.")
 
         return redirect("comptes:gerer_demandes_acces")
 

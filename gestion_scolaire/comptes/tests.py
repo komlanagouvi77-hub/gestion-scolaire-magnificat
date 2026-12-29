@@ -491,7 +491,7 @@ class DemandeInscriptionTests(TestCase):
             "email": "", "telephone": "", "specialite": "Physique", "profession": "", "matricules_enfants": "",
         })
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Demande envoyee")
+        self.assertContains(resp, "Demande envoyée")
 
         from .models import DemandeInscription
         demande = DemandeInscription.objects.get(username_souhaite="nouveau.prof")

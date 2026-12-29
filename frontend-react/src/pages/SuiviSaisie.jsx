@@ -4,8 +4,11 @@ import { useState, useEffect, useMemo } from "react";
 import { obtenirSuiviSaisie, modifierParametres } from "../api.js";
 import { Alerte, CarteStat } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
+import ConfirmModal from "../components/ConfirmModal.jsx";
+import useConfirmation from "../hooks/useConfirmation.js";
+import { telechargerBlob } from "../telecharger.js";
 import { traduireTexte } from "../localisation.js";
-import { Download, Lock, Unlock, MessageCircle, Search } from "lucide-react";
+import { Download, Lock, Unlock, Search } from "lucide-react";
 
 function PastilleStatut({ statut }) {
   const config = {
@@ -25,6 +28,7 @@ function PastilleStatut({ statut }) {
 }
 
 export default function SuiviSaisie({ token }) {
+  const confirmation = useConfirmation();
   const [trimestre, setTrimestre] = useState(1);
   const [donnees, setDonnees] = useState([]);
   const [statut, setStatut] = useState("chargement");
@@ -85,9 +89,13 @@ export default function SuiviSaisie({ token }) {
   const basculerVerrouillage = async function () {
     const nouvelEtat = !estVerrouille;
     const messageConfirmation = nouvelEtat
-      ? "Confirmez-vous le VERROUILLAGE du Trimestre " + trimestre + " ? Les enseignants ne pourront plus modifier leurs notes."
-      : "Confirmez-vous le DÉVERROUILLAGE du Trimestre " + trimestre + " ? Les enseignants pourront à nouveau saisir et modifier les notes.";
-    if (!window.confirm(messageConfirmation)) return;
+      ? "Verrouiller le trimestre " + trimestre + " ? Les enseignants ne pourront plus modifier leurs notes."
+      : "Déverrouiller le trimestre " + trimestre + " ? Les enseignants pourront à nouveau saisir et modifier les notes.";
+    const accord = await confirmation.demander(messageConfirmation, {
+      titre: nouvelEtat ? "Verrouiller le trimestre" : "Déverrouiller le trimestre",
+      texteConfirmer: nouvelEtat ? "Verrouiller" : "Déverrouiller",
+    });
+    if (!accord) return;
 
     setActionEnCours(true);
     setMessage(null);
@@ -110,7 +118,7 @@ export default function SuiviSaisie({ token }) {
 
   const exporterCsv = function () {
     if (donneesFiltrees.length === 0) return;
-    const entetes = ["Enseignant", "Telephone", "Classe", "Matiere", "Coeff", "Total Eleves", "Eleves Notes", "Compositions", "Devoirs", "Progression (%)", "Moyenne Classe", "Taux Reussite (%)", "Statut"];
+    const entetes = ["Enseignant", "Téléphone", "Classe", "Matière", "Coeff", "Total élèves", "Élèves notés", "Compositions", "Devoirs", "Progression (%)", "Moyenne Classe", "Taux réussite (%)", "Statut"];
     const lignes = donneesFiltrees.map(function (d) {
       return [
         '"' + (d.enseignant || "").replace(/"/g, '""') + '"',
@@ -125,17 +133,11 @@ export default function SuiviSaisie({ token }) {
         d.pct_progression + "%",
         d.moyenne_matiere !== null ? d.moyenne_matiere : "-",
         d.taux_reussite_pct !== null ? d.taux_reussite_pct + "%" : "-",
-        d.statut === "termine" ? "Termine" : (d.statut === "en_cours" ? "En cours" : "Pas commence"),
-      ].join(",");
+        d.statut === "termine" ? "Terminé" : (d.statut === "en_cours" ? "En cours" : "Pas commencé"),
+      ].join(";");
     });
-    const csvContenu = "data:text/csv;charset=utf-8,\uFEFF" + [entetes.join(","), ...lignes].join("\n");
-    const encodedUri = encodeURI(csvContenu);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "suivi_notes_trimestre_" + trimestre + "_magnificat.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const contenu = "\uFEFF" + [entetes.join(";"), ...lignes].join("\n");
+    telechargerBlob(new Blob([contenu], { type: "text/csv;charset=utf-8" }), "suivi_notes_trimestre_" + trimestre + ".csv");
   };
 
   return (
@@ -153,7 +155,7 @@ export default function SuiviSaisie({ token }) {
             style={{ fontSize: "0.82rem", padding: "0.45rem 0.9rem", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
             title="Exporter l'état de la saisie au format CSV Excel"
           >
-            <Download size={14} /> Exporter rapport CSV
+            <Download size={14} /> Exporter en CSV
           </button>
           <button
             type="button"
@@ -163,8 +165,8 @@ export default function SuiviSaisie({ token }) {
             style={{
               fontSize: "0.82rem",
               padding: "0.45rem 1rem",
-              background: estVerrouille ? "#DC2626" : "#0284C7",
-              borderColor: estVerrouille ? "#DC2626" : "#0284C7",
+              background: estVerrouille ? "#DC2626" : "#1E3A8A",
+              borderColor: estVerrouille ? "#DC2626" : "#1E3A8A",
               width: "auto",
               display: "inline-flex",
               alignItems: "center",
@@ -179,7 +181,7 @@ export default function SuiviSaisie({ token }) {
               </>
             ) : (
               <>
-                <Lock size={14} /> Clôturer & Verrouiller T{trimestre}
+                <Lock size={14} /> Verrouiller le T{trimestre}
               </>
             )}
           </button>
@@ -210,11 +212,11 @@ export default function SuiviSaisie({ token }) {
             <div style={{ paddingTop: "1.2rem" }}>
               {estVerrouille ? (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", padding: "0.4rem 0.8rem", borderRadius: "8px", background: "#FEF2F2", color: "#DC2626", border: "1px solid #FECACA", fontSize: "0.85rem", fontWeight: 700 }}>
-                  <Lock size={14} /> Trimestre {trimestre} Clôturé (Lecture seule)
+                  <Lock size={14} /> Trimestre {trimestre} clôturé (lecture seule)
                 </span>
               ) : (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", padding: "0.4rem 0.8rem", borderRadius: "8px", background: "#F0FDF4", color: "#16A34A", border: "1px solid #BBF7D0", fontSize: "0.85rem", fontWeight: 700 }}>
-                  <Unlock size={14} /> Saisie Ouverte aux Enseignants
+                  <Unlock size={14} /> Saisie ouverte aux enseignants
                 </span>
               )}
             </div>
@@ -241,10 +243,10 @@ export default function SuiviSaisie({ token }) {
           <>
             {/* 4 Cartes KPIs de Pilotage */}
             <div className="mag-grid-4-auto" style={{ marginBottom: "1.5rem" }}>
-              <CarteStat label="Total Attributions" valeur={resume.total} />
-              <CarteStat label="Saisie Terminée" valeur={resume.termine} couleur="#16A34A" />
+              <CarteStat label="Cours attribués" valeur={resume.total} />
+              <CarteStat label="Saisie terminée" valeur={resume.termine} couleur="#16A34A" />
               <CarteStat label="En cours de saisie" valeur={resume.enCours} couleur="#D97706" />
-              <CarteStat label="En retard / Non commencé" valeur={resume.pasCommence} couleur="#DC2626" />
+              <CarteStat label="Non commencé" valeur={resume.pasCommence} couleur="#DC2626" />
             </div>
 
             {/* Filtres et Recherche rapide */}
@@ -253,7 +255,7 @@ export default function SuiviSaisie({ token }) {
                 <div>
                   <input
                     type="search"
-                    placeholder="Rechercher enseignant, classe, matière..."
+                    aria-label="Rechercher" placeholder="Rechercher enseignant, classe, matière..."
                     value={recherche}
                     onChange={function (e) { setRecherche(e.target.value); }}
                     style={{ width: "100%", padding: "0.55rem 0.8rem", border: "1px solid var(--line)", borderRadius: "8px", fontSize: "0.85rem" }}
@@ -261,7 +263,7 @@ export default function SuiviSaisie({ token }) {
                 </div>
                 <div>
                   <select
-                    value={filtreClasse}
+                    aria-label="Filtrer par classe" value={filtreClasse}
                     onChange={function (e) { setFiltreClasse(e.target.value); }}
                     style={{ width: "100%", padding: "0.55rem 0.8rem", border: "1px solid var(--line)", borderRadius: "8px", fontSize: "0.85rem" }}
                   >
@@ -271,12 +273,12 @@ export default function SuiviSaisie({ token }) {
                 </div>
                 <div>
                   <select
-                    value={filtreStatut}
+                    aria-label="Filtrer par statut" value={filtreStatut}
                     onChange={function (e) { setFiltreStatut(e.target.value); }}
                     style={{ width: "100%", padding: "0.55rem 0.8rem", border: "1px solid var(--line)", borderRadius: "8px", fontSize: "0.85rem" }}
                   >
                     <option value="">Tous les statuts</option>
-                    <option value="pas_commence">En retard (Non commencé)</option>
+                    <option value="pas_commence">Non commencé</option>
                     <option value="en_cours">En cours de saisie</option>
                     <option value="termine">Saisie terminée</option>
                   </select>
@@ -295,10 +297,10 @@ export default function SuiviSaisie({ token }) {
                     <th>Enseignant</th>
                     <th>Classe &amp; Matière</th>
                     <th style={{ textAlign: "center" }}>Progression</th>
-                    <th style={{ textAlign: "center" }}>Détail Évals</th>
+                    <th style={{ textAlign: "center" }}>Évaluations</th>
                     <th style={{ textAlign: "center" }}>Moyenne / Réussite</th>
                     <th style={{ textAlign: "center" }}>Statut</th>
-                    <th style={{ textAlign: "center" }}>Action Pro</th>
+                    <th style={{ textAlign: "center" }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -310,12 +312,6 @@ export default function SuiviSaisie({ token }) {
                     </tr>
                   ) : (
                     donneesFiltrees.map(function (ligne, i) {
-                      const msgRelance = encodeURIComponent(
-                        "Bonjour " + ligne.enseignant + ", la direction du Complexe Scolaire Le Magnificat (Lomé) vous rappelle que la saisie des notes de " +
-                        ligne.matiere + " en classe de " + ligne.classe + " (Trimestre " + trimestre + ") est actuellement en attente (" +
-                        ligne.eleves_avec_note + "/" + ligne.total_eleves + " élèves notés). Merci de finaliser la saisie rapidement pour l'édition des bulletins. Cordialement."
-                      );
-                      const telClean = (ligne.enseignant_telephone || "").replace(/[^0-9]/g, "");
 
                       return (
                         <tr key={i}>
@@ -380,10 +376,10 @@ export default function SuiviSaisie({ token }) {
                             {ligne.moyenne_matiere !== null ? (
                               <div>
                                 <span style={{ fontWeight: 800, color: ligne.moyenne_matiere >= 10 ? "#16A34A" : "#DC2626" }}>
-                                  {ligne.moyenne_matiere} / 20
+                                  {Number(ligne.moyenne_matiere).toFixed(2).replace(".", ",")} / 20
                                 </span>
-                                <div style={{ fontSize: "0.72rem", color: "var(--ink-500)" }}>
-                                  {ligne.taux_reussite_pct}% ≥ 10
+                                <div style={{ fontSize: "0.72rem", color: "var(--ink-500)", whiteSpace: "nowrap" }}>
+                                  {ligne.taux_reussite_pct} % de réussite
                                 </div>
                               </div>
                             ) : (
@@ -425,6 +421,16 @@ export default function SuiviSaisie({ token }) {
             </div>
           </>
         )
+      ) : null}
+
+      {confirmation.demande ? (
+        <ConfirmModal
+          titre={confirmation.demande.titre}
+          message={confirmation.demande.message}
+          texteConfirmer={confirmation.demande.texteConfirmer}
+          onConfirmer={confirmation.confirmer}
+          onAnnuler={confirmation.annuler}
+        />
       ) : null}
     </>
   );

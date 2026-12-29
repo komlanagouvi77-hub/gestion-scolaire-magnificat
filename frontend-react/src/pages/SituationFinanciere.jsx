@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo } from "react";
 import { lister, creer, modifier, obtenirSituationFinanciere } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
+import NomEleve from "../components/NomEleve.jsx";
 import { Coins, PieChart } from "lucide-react";
 
 function formaterFcfa(valeur) {
@@ -554,7 +555,7 @@ export default function SituationFinanciere({ token }) {
               </div>
 
               <div className="mag-table-wrap react-fade-in" style={{ overflowX: "auto" }}>
-                <table className="mag-table mag-table-pro">
+                <table className="mag-table mag-table-pro mag-table-dense">
                   <thead>
                     <tr>
                       <th style={{ textAlign: "left" }}>Élève</th>
@@ -585,7 +586,7 @@ export default function SituationFinanciere({ token }) {
                         return (
                           <tr key={ligne.eleve_id}>
                             <td style={{ fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>
-                              {ligne.eleve_nom}
+                              <NomEleve texte={ligne.eleve_nom} />
                             </td>
                             {ligne.tranches.map(function (t) {
                               const reste = Number(t.reste);

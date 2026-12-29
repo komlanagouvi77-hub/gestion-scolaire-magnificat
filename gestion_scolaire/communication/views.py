@@ -53,12 +53,12 @@ def messagerie_view(request):
         eleve = get_object_or_404(eleves, pk=eleve_id)
 
         if not contenu:
-            messages.error(request, "Le message ne peut pas etre vide.")
+            messages.error(request, "Le message ne peut pas être vide.")
         else:
             Message.objects.create(
                 expediteur=utilisateur, destinataire=destinataire, eleve=eleve, contenu=contenu,
             )
-            messages.success(request, "Message envoye.")
+            messages.success(request, "Message envoyé.")
         return redirect("communication:messagerie")
 
     messages_recus = Message.objects.filter(destinataire=utilisateur).select_related("expediteur", "eleve")

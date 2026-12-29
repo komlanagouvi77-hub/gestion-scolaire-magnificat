@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Parametres de l'etablissement{% endblock %}
+{% block titre %}Paramètres de l'établissement{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Configuration</span> Parametres de l'etablissement</div>
+<div class="mag-page-title"><span class="eyebrow">Configuration</span> Paramètres de l'établissement</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -12,7 +12,7 @@
 <div class="mag-panneau-form" style="max-width:560px;">
     <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        <div class="mag-field"><label>Nom de l'ecole</label>{{ formulaire.nom_ecole }}</div>
+        <div class="mag-field"><label>Nom de l'école</label>{{ formulaire.nom_ecole }}</div>
 
         <div class="mag-field">
             <label>Logo actuel</label>
@@ -21,23 +21,23 @@
                 <img src="{{ parametres.logo.url }}" alt="Logo actuel" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--gold-500);">
             </div>
             {% else %}
-            <p style="font-size:0.85rem;color:var(--ink-600);margin-bottom:0.7rem;">Aucun logo defini pour le moment.</p>
+            <p style="font-size:0.85rem;color:var(--ink-600);margin-bottom:0.7rem;">Aucun logo défini pour le moment.</p>
             {% endif %}
             {{ formulaire.logo }}
         </div>
 
         <div class="mag-field"><label>Adresse</label>{{ formulaire.adresse }}</div>
         <div class="mag-grid-2">
-            <div class="mag-field"><label>Telephone</label>{{ formulaire.telephone }}</div>
+            <div class="mag-field"><label>Téléphone</label>{{ formulaire.telephone }}</div>
             <div class="mag-field"><label>Email</label>{{ formulaire.email }}</div>
         </div>
         <div class="mag-grid-2">
-            <div class="mag-field"><label>Annee scolaire active</label>{{ formulaire.annee_scolaire_active }}</div>
-            <div class="mag-field"><label>Systeme de periodes</label>{{ formulaire.systeme_periodes }}</div>
+            <div class="mag-field"><label>Année scolaire active</label>{{ formulaire.annee_scolaire_active }}</div>
+            <div class="mag-field"><label>Système de périodes</label>{{ formulaire.systeme_periodes }}</div>
         </div>
 
         <hr style="border:none;border-top:1px solid var(--line);margin:1.5rem 0;">
-        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Cachet et signature (imprimes sur les bulletins)</div>
+        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Cachet et signature (imprimés sur les bulletins)</div>
 
         <div class="mag-grid-2">
             <div class="mag-field"><label>Nom complet du signataire</label>{{ formulaire.nom_signataire }}</div>

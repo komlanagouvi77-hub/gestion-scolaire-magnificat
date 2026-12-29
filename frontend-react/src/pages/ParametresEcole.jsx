@@ -1,7 +1,8 @@
 // src/pages/ParametresEcole.jsx
 import { useState, useEffect } from "react";
-import { obtenirParametres, modifierParametres } from "../api.js";
+import { obtenirParametres, modifierParametres, modifierParametresAvecLogo } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
+import LogoEcole from "../components/LogoEcole.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { Building2, GraduationCap } from "lucide-react";
 
@@ -9,6 +10,7 @@ export default function ParametresEcole({ token, onEnregistre }) {
   const [donnees, setDonnees] = useState(null);
   const [statut, setStatut] = useState("chargement");
   const [message, setMessage] = useState(null);
+  const [nouveauLogo, setNouveauLogo] = useState(null);
   const [enregistrementEnCours, setEnregistrementEnCours] = useState(false);
 
   useEffect(function () {
@@ -33,7 +35,7 @@ export default function ParametresEcole({ token, onEnregistre }) {
     setMessage(null);
     setEnregistrementEnCours(true);
     try {
-      const majoree = await modifierParametres(token, {
+      let majoree = await modifierParametres(token, {
         nom_ecole: donnees.nom_ecole,
         adresse: donnees.adresse,
         telephone: donnees.telephone,
@@ -44,6 +46,12 @@ export default function ParametresEcole({ token, onEnregistre }) {
         notes_verrouillees_t2: donnees.notes_verrouillees_t2,
         notes_verrouillees_t3: donnees.notes_verrouillees_t3,
       });
+      if (nouveauLogo) {
+        const formulaire = new FormData();
+        formulaire.append("logo", nouveauLogo);
+        majoree = await modifierParametresAvecLogo(token, formulaire);
+        setNouveauLogo(null);
+      }
       setDonnees(majoree);
       setMessage({ type: "succes", texte: "Configuration enregistrée avec succès." });
       if (onEnregistre) onEnregistre(majoree);
@@ -233,16 +241,28 @@ export default function ParametresEcole({ token, onEnregistre }) {
 
               <div
                 style={{
-                  padding: "0.6rem 0.8rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "1rem",
+                  padding: "0.8rem",
                   background: "#F8FAFC",
                   borderRadius: "6px",
                   border: "1px solid #E2E8F0",
-                  fontSize: "0.78rem",
-                  color: "#64748B",
-                  lineHeight: 1.4,
                 }}
               >
-                Le logo officiel et les armoiries de l'établissement sont configurables via l'administration technique (/admin/).
+                <div style={{ width: 52, height: 52, borderRadius: "50%", overflow: "hidden", background: "#FFFFFF", border: "1px solid #E2E8F0", flexShrink: 0 }}>
+                  <LogoEcole url={donnees.logo} nom={donnees.nom_ecole} />
+                </div>
+                <div className="mag-field" style={{ margin: 0, flex: 1, minWidth: 0 }}>
+                  <label htmlFor="param-logo">Logo de l'école (PNG ou JPG)</label>
+                  <input
+                    id="param-logo"
+                    key={donnees.logo || "aucun"}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    onChange={function (e) { setNouveauLogo(e.target.files[0] || null); }}
+                  />
+                </div>
               </div>
             </div>
 

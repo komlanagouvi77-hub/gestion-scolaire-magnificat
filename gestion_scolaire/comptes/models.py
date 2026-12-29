@@ -90,8 +90,8 @@ class DemandeConge(models.Model):
     STATUT_REFUSEE = "refusee"
     STATUT_CHOICES = [
         (STATUT_EN_ATTENTE, "En attente"),
-        (STATUT_APPROUVEE, "Approuvee"),
-        (STATUT_REFUSEE, "Refusee"),
+        (STATUT_APPROUVEE, "Approuvée"),
+        (STATUT_REFUSEE, "Refusée"),
     ]
 
     demandeur = models.ForeignKey(Utilisateur, on_delete=models.CASCADE, related_name="demandes_conge")
@@ -192,12 +192,12 @@ class DemandeInscription(models.Model):
     STATUT_REFUSEE = "refusee"
     STATUT_CHOICES = [
         (STATUT_EN_ATTENTE, "En attente"),
-        (STATUT_APPROUVEE, "Approuvee"),
-        (STATUT_REFUSEE, "Refusee"),
+        (STATUT_APPROUVEE, "Approuvée"),
+        (STATUT_REFUSEE, "Refusée"),
     ]
 
     type_compte = models.CharField(max_length=20, choices=TYPE_CHOICES)
-    username_souhaite = models.CharField(max_length=150, unique=True)
+    username_souhaite = models.CharField(max_length=150)
     mot_de_passe_hache = models.CharField(max_length=255)
     first_name = models.CharField(max_length=150, blank=True)
     last_name = models.CharField(max_length=150, blank=True)
@@ -219,6 +219,15 @@ class DemandeInscription(models.Model):
     class Meta:
         verbose_name = "Demande d'inscription"
         ordering = ["-date_demande"]
+        # Une seule demande EN ATTENTE par identifiant : une personne refusee
+        # peut ainsi soumettre une nouvelle demande.
+        constraints = [
+            models.UniqueConstraint(
+                fields=["username_souhaite"],
+                condition=models.Q(statut="en_attente"),
+                name="une_seule_demande_en_attente_par_identifiant",
+            )
+        ]
 
     def __str__(self):
         return f"{self.username_souhaite} ({self.get_type_compte_display()}) — {self.get_statut_display()}"

@@ -36,6 +36,10 @@ Systeme d'information de gestion scolaire (PFE - ESGIS).
 - Utilisez HTTPS en production. Avec `DJANGO_DEBUG=False`, HTTPS, HSTS et les cookies securises sont actives par defaut ; `DJANGO_SECURE_SSL_REDIRECT=False` ne doit etre defini que si le proxy d'entree force deja HTTPS.
 - Apres configuration, verifier le deploiement avec `python manage.py check --deploy`, puis creer le premier administrateur avec `python manage.py createsuperuser`.
 
+- Le deploiement (`initialiser_systeme`) ne cree plus de donnees fictives. Definissez `ADMIN_PASSWORD` pour le compte `admin` ; si celui-ci utilise encore l'ancien mot de passe public, le deploiement s'arrete tant que la variable manque.
+- Demonstration en ligne : `DEMO_DATA=True`, `DEMO_PASSWORD=...` et `PAIEMENT_MODE_DEMO=True`. Ne les activez jamais sur la base reelle de l'ecole.
+- Un paiement Mobile Money n'est enregistre que si PayGate ou FedaPay le confirme au serveur.
+
 ## Structure des apps
 
 - comptes        : Utilisateur (base), Administrateur, Enseignant, Parent

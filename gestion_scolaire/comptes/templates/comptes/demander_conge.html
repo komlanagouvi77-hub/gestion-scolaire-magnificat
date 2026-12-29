@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Demander un conge{% endblock %}
+{% block titre %}Demander un congé{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Ressources humaines</span> Demander un conge</div>
+<div class="mag-page-title"><span class="eyebrow">Ressources humaines</span> Demander un congé</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -14,7 +14,7 @@
     <form method="post">
         {% csrf_token %}
         <div class="mag-field">
-            <label for="id_date_debut">Date de debut</label>
+            <label for="id_date_debut">Date de début</label>
             <input type="date" name="date_debut" id="id_date_debut" required>
         </div>
         <div class="mag-field">
@@ -23,7 +23,7 @@
         </div>
         <div class="mag-field">
             <label for="id_motif">Motif</label>
-            <input type="text" name="motif" id="id_motif" placeholder="Ex: Conge maladie, evenement familial..." required>
+            <input type="text" name="motif" id="id_motif" placeholder="Ex: Conge maladie, événement familial..." required>
         </div>
         <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.65rem 1.8rem;">Envoyer la demande</button>
     </form>
@@ -33,7 +33,7 @@
 
 <div class="mag-table-wrap">
 <table class="mag-table">
-    <thead><tr><th>Du</th><th>Au</th><th>Motif</th><th>Statut</th><th>Traite par</th></tr></thead>
+    <thead><tr><th>Du</th><th>Au</th><th>Motif</th><th>Statut</th><th>Traité par</th></tr></thead>
     <tbody>
         {% for d in mes_demandes %}
         <tr>
@@ -42,9 +42,9 @@
             <td>{{ d.motif }}</td>
             <td>
                 {% if d.statut == "approuvee" %}
-                <span class="mag-badge" style="background:#E7F1EB;color:var(--green-600);border-color:var(--green-600);">Approuvee</span>
+                <span class="mag-badge" style="background:#E7F1EB;color:var(--green-600);border-color:var(--green-600);">Approuvée</span>
                 {% elif d.statut == "refusee" %}
-                <span class="mag-badge" style="background:#F5EBD1;color:var(--red-600);border-color:var(--red-600);">Refusee</span>
+                <span class="mag-badge" style="background:#F5EBD1;color:var(--red-600);border-color:var(--red-600);">Refusée</span>
                 {% else %}
                 <span class="mag-badge">En attente</span>
                 {% endif %}
@@ -52,7 +52,7 @@
             <td>{{ d.traite_par.get_full_name|default:d.traite_par.username|default:"—" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);padding:2rem;">Vous n'avez pas encore fait de demande de conge.</td></tr>
+        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);padding:2rem;">Vous n'avez pas encore fait de demande de congé.</td></tr>
         {% endfor %}
     </tbody>
 </table>

@@ -6,30 +6,28 @@
 <p style="margin-top:-1rem;margin-bottom:1.6rem;">
     <a href="{% url 'scolarite:liste_classes' %}" style="color:var(--indigo-950);font-weight:600;">Classes →</a>
     &nbsp;·&nbsp;
-    <a href="{% url 'scolarite:liste_matieres' %}" style="color:var(--indigo-950);font-weight:600;">Matieres →</a>
+    <a href="{% url 'scolarite:liste_matieres' %}" style="color:var(--indigo-950);font-weight:600;">Matières →</a>
     &nbsp;·&nbsp;
     <a href="{% url 'comptes:liste_enseignants' %}" style="color:var(--indigo-950);font-weight:600;">Enseignants →</a>
     &nbsp;·&nbsp;
     <a href="{% url 'comptes:liste_parents' %}" style="color:var(--indigo-950);font-weight:600;">Parents →</a>
     &nbsp;·&nbsp;
-<a href="{% url 'scolarite:importer_eleves' %}" style="color:var(--indigo-950);font-weight:600;">Importer des eleves →</a>
-    &nbsp;·&nbsp;<a href="{% url 'comptes:modifier_parametres' %}" style="color:var(--indigo-950);font-weight:600;">Parametres ecole →</a>
+<a href="{% url 'scolarite:importer_eleves' %}" style="color:var(--indigo-950);font-weight:600;">Importer des élèves →</a>
+    &nbsp;·&nbsp;<a href="{% url 'comptes:modifier_parametres' %}" style="color:var(--indigo-950);font-weight:600;">Paramètres école →</a>
     &nbsp;·&nbsp;
-    <a href="{% url 'comptes:gerer_demandes_acces' %}" style="color:var(--indigo-950);font-weight:600;">Demandes d'acces →</a>
+    <a href="{% url 'comptes:gerer_demandes_acces' %}" style="color:var(--indigo-950);font-weight:600;">Demandes d'accès →</a>
     &nbsp;·&nbsp;
     <a href="{% url 'scolarite:liste_cours' %}" style="color:var(--indigo-950);font-weight:600;">Emploi du temps →</a>
     
     <br style="margin-bottom:0.3rem;">
-    <a href="{% url 'comptes:gerer_conges' %}" style="color:var(--indigo-950);font-weight:600;">Gerer les conges →</a>
+    <a href="{% url 'comptes:gerer_conges' %}" style="color:var(--indigo-950);font-weight:600;">Gérer les congés →</a>
     &nbsp;·&nbsp;
     <a href="{% url 'communication:liste_evenements' %}" style="color:var(--indigo-950);font-weight:600;">Calendrier scolaire →</a>
-    &nbsp;·&nbsp;
-    <a href="{% url 'comptes:demo_react' %}" target="_blank" style="color:var(--indigo-950);font-weight:600;">Demo React (API) →</a>
 </p>
 
 <div class="mag-grid-4">
     <div class="mag-card">
-        <div class="mag-stat-label">Eleves inscrits</div>
+        <div class="mag-stat-label">Élèves inscrits</div>
         <div class="mag-stat-value">{{ nb_eleves }}</div>
     </div>
     <div class="mag-card">
@@ -47,6 +45,6 @@
 </div>
 
 <div style="margin-top:2rem;">
-    <a href="/admin/" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);">Administration technique complete</a>
+    <a href="/admin/" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);">Administration technique complète</a>
 </div>
 {% endblock %}

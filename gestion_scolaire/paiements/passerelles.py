@@ -5,7 +5,11 @@ Design Pattern : Adapter (Fournisseur de service de paiement)
 Prend en charge les deux references majeures du marche togolais :
 1. PayGate Global (Passerelle 100% togolaise de reference - Togocom T-Money & Moov Flooz)
 2. FedaPay (Passerelle sous-regionale UEMOA)
-3. Mode Securise Integre (pour la soutenance ESGIS et l'environnement hors-ligne)
+3. Mode demonstration (settings.PAIEMENT_MODE_DEMO) : aucun argent ne circule
+
+Regle : un paiement n'est enregistre que si l'operateur, interroge directement
+par le serveur, le confirme (verifier_statut). En cas de doute ou de panne, la
+transaction reste en attente.
 """
 import json
 import logging
@@ -16,6 +20,11 @@ from decimal import Decimal
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+
+
+STATUT_APPROUVE = "approuve"
+STATUT_EN_ATTENTE = "en_attente"
+STATUT_ECHOUE = "echoue"
 
 
 class ReponsePasserelle:
@@ -35,6 +44,7 @@ class PasserellePayGateGlobal:
     """
     NOM = "PayGate Global Togo"
     API_URL = "https://paygateglobal.com/api/v1/pay"
+    STATUT_URL = "https://paygateglobal.com/api/v1/status"
 
     def __init__(self, auth_token=None):
         self.auth_token = auth_token or getattr(settings, "PAYGATE_AUTH_TOKEN", "") or os.environ.get("PAYGATE_AUTH_TOKEN", "")
@@ -63,23 +73,49 @@ class PasserellePayGateGlobal:
             with urllib.request.urlopen(req, timeout=12) as response:
                 res_data = json.loads(response.read().decode("utf-8"))
                 status = res_data.get("status")
-                tx_ref = res_data.get("tx_reference", "")
+                tx_ref = str(res_data.get("tx_reference") or "")
                 if status == 0:
                     return ReponsePasserelle(
                         succes=True,
                         reference_passerelle=tx_ref,
-                        message=f"Demande transmise avec succes a {reseau} (PayGate Global).",
+                        message=f"Demande transmise avec succès à {reseau} (PayGate Global).",
                         donnees_brutes=res_data,
                     )
                 else:
                     return ReponsePasserelle(
                         succes=False,
-                        message=res_data.get("message", "Echec de connexion a l'operateur."),
+                        message=res_data.get("message", "Échec de connexion à l'opérateur."),
                         donnees_brutes=res_data,
                     )
         except Exception as e:
             logger.warning("Erreur PayGate Global API: %s", e)
             return ReponsePasserelle(succes=False, message=str(e))
+
+    def verifier_statut(self, transaction):
+        """Interroge PayGate. Codes : 0 = reussi, 2 = en cours, 4 = expire, 6 = annule."""
+        if not transaction.reference_passerelle:
+            return STATUT_EN_ATTENTE
+        try:
+            req = urllib.request.Request(
+                self.STATUT_URL,
+                data=json.dumps({
+                    "auth_token": self.auth_token,
+                    "tx_reference": transaction.reference_passerelle,
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json", "User-Agent": "Magnificat-Scolaire-Togo/1.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=12) as response:
+                donnees = json.loads(response.read().decode("utf-8"))
+            # La reponse doit porter sur CETTE transaction.
+            if str(donnees.get("tx_reference", "")) != str(transaction.reference_passerelle):
+                return STATUT_EN_ATTENTE
+            return {"0": STATUT_APPROUVE, "4": STATUT_ECHOUE, "6": STATUT_ECHOUE}.get(
+                str(donnees.get("status")), STATUT_EN_ATTENTE
+            )
+        except Exception as e:
+            logger.warning("Verification PayGate impossible: %s", e)
+            return STATUT_EN_ATTENTE
 
 
 class PasserelleFedaPay:
@@ -147,6 +183,31 @@ class PasserelleFedaPay:
             logger.warning("Erreur FedaPay API: %s", e)
             return ReponsePasserelle(succes=False, message=str(e))
 
+    def verifier_statut(self, transaction):
+        """Interroge FedaPay (GET /transactions/{id}) et controle aussi le montant."""
+        if not str(transaction.reference_passerelle).isdigit():
+            return STATUT_EN_ATTENTE
+        try:
+            req = urllib.request.Request(
+                f"{self.api_host}/transactions/{transaction.reference_passerelle}",
+                headers={"Authorization": f"Bearer {self.secret_key}", "User-Agent": "Magnificat-Scolaire/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=12) as response:
+                donnees = json.loads(response.read().decode("utf-8"))
+            tx = donnees.get("v1/transaction") or donnees.get("transaction") or donnees
+            statut = tx.get("status")
+            if statut == "approved":
+                if Decimal(str(tx.get("amount"))) != transaction.montant:
+                    logger.error("Montant FedaPay different pour %s", transaction.reference_interne)
+                    return STATUT_EN_ATTENTE
+                return STATUT_APPROUVE
+            if statut in ("canceled", "declined", "expired"):
+                return STATUT_ECHOUE
+            return STATUT_EN_ATTENTE
+        except Exception as e:
+            logger.warning("Verification FedaPay impossible: %s", e)
+            return STATUT_EN_ATTENTE
+
 
 def obtenir_gestionnaire_paiement():
     """
@@ -154,7 +215,7 @@ def obtenir_gestionnaire_paiement():
     Ordre de priorite :
     1. PayGate Global (la reference togolaise direct T-Money / Flooz) si PAYGATE_AUTH_TOKEN est present
     2. FedaPay si FEDAPAY_SECRET_KEY est present
-    3. Mode de demonstration/soutenance automatique
+    3. None sinon : seul le mode demonstration explicite permet alors un paiement simule
     """
     paygate = PasserellePayGateGlobal()
     if paygate.est_active():

@@ -1,8 +1,9 @@
 import json
 from decimal import Decimal
+from unittest import mock
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from comptes.models import Administrateur, Enseignant, Parent
@@ -66,7 +67,7 @@ class SituationFinanciereTests(TestCase):
         self.client.login(username="admin1", password="Test2026!")
         resp = self.client.get(reverse("paiements:situation_financiere", args=[self.donnees["classe"].id]))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "20000")
+        self.assertContains(resp, "20\xa0000")
 
     def test_enseignant_ne_peut_pas_voir_la_situation_financiere(self):
         self.client.login(username="prof1", password="Test2026!")
@@ -111,7 +112,7 @@ class EnregistrementPaiementTests(TestCase):
         self.client.login(username="admin1", password="Test2026!")
         resp = self.client.get(reverse("paiements:recu_paiement", args=[paiement.id]))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "15000")
+        self.assertContains(resp, "15\xa0000")
         self.assertContains(resp, "Kodjo")
 
     def test_enseignant_ne_peut_pas_voir_un_recu(self):
@@ -319,6 +320,7 @@ class RecuPaiementPdfApiTests(TestCase):
         self.assertEqual(total_du - total_paye, Decimal("0.00"))
 
 
+@override_settings(PAIEMENT_MODE_DEMO=True, PAYGATE_AUTH_TOKEN="", FEDAPAY_SECRET_KEY="")
 class MobileMoneyPasserelleTests(TestCase):
     """Tests unitaires complets pour les flux Mobile Money (T-Money & Flooz)."""
 
@@ -436,12 +438,15 @@ class MobileMoneyPasserelleTests(TestCase):
         )
         ref = resp_init.data["reference"]
 
-        # Simulation webhook PayGate (status 0 = succès)
-        resp_hook = self.client.post(
-            "/api/paiements/mobile-money/webhook/",
-            data=json.dumps({"identifier": ref, "status": 0, "tx_reference": "PG-TX-999"}),
-            content_type="application/json",
-        )
+        # Webhook PayGate : pris en compte car l'operateur, interroge par le
+        # serveur, confirme le paiement.
+        with mock.patch("paiements.views_api.obtenir_gestionnaire_paiement") as passerelle:
+            passerelle.return_value.verifier_statut.return_value = "approuve"
+            resp_hook = self.client.post(
+                "/api/paiements/mobile-money/webhook/",
+                data=json.dumps({"identifier": ref, "status": 0, "tx_reference": "PG-TX-999"}),
+                content_type="application/json",
+            )
         self.assertEqual(resp_hook.status_code, 200)
         self.assertTrue(resp_hook.data["succes"])
         self.assertEqual(resp_hook.data["statut"], "approuvee")

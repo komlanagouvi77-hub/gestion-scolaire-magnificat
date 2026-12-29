@@ -37,6 +37,16 @@ export function effacerSession() {
   localStorage.removeItem(CLE_ROLE);
 }
 
+// Le serveur refuse le jeton : on vide la session ET on previent App.jsx,
+// qui affiche l'ecran de connexion avec une explication (sinon l'utilisateur
+// restait bloque devant une page en erreur).
+export const EVENEMENT_SESSION_EXPIREE = "magnificat:session-expiree";
+function sessionExpiree() {
+  effacerSession();
+  window.dispatchEvent(new Event(EVENEMENT_SESSION_EXPIREE));
+  return new Error("Session expirée, merci de vous reconnecter.");
+}
+
 // Extrait un message d'erreur lisible depuis une reponse d'erreur DRF, qui
 // peut prendre plusieurs formes : {"detail": "..."} (erreurs generiques,
 // PermissionDenied...) ou {"champ": ["message1", "message2"]} (erreurs de
@@ -61,7 +71,7 @@ export async function connecter(utilisateur, motDePasse) {
     });
   } catch (errReseau) {
     throw new Error(
-      traduireTexte("Serveur temporairement inaccessible. Veuillez verifier que le serveur est demarre et reessayer.")
+      traduireTexte("Serveur momentanément inaccessible. Vérifiez votre connexion puis réessayez dans un instant.")
     );
   }
   if (!resp.ok) {
@@ -100,15 +110,18 @@ async function requeteBrute(url, token, options) {
   try {
     resp = await fetch(url, Object.assign({}, options, { headers: entetes }));
   } catch (errReseau) {
+    // Une simple lecture peut etre retentee sans risque apres une coupure breve ;
+    // une ecriture, jamais (elle pourrait etre enregistree deux fois).
+    if ((!options.method || options.method === "GET") && !options.dejaRetente) {
+      await new Promise(function (suite) { setTimeout(suite, 800); });
+      return requeteBrute(url, token, Object.assign({}, options, { dejaRetente: true }));
+    }
     throw new Error(
-      traduireTexte("Erreur reseau : impossible de joindre le serveur. Verifiez votre connexion.")
+      traduireTexte("Erreur réseau : impossible de joindre le serveur. Vérifiez votre connexion.")
     );
   }
 
-  if (resp.status === 401) {
-    effacerSession();
-    throw new Error("Session expiree, merci de vous reconnecter.");
-  }
+  if (resp.status === 401) throw sessionExpiree();
   if (!resp.ok) {
     let corps = null;
     try { corps = await resp.json(); } catch (erreurParsing) { corps = null; }
@@ -122,21 +135,29 @@ async function requete(chemin, token, options) {
   return requeteBrute(API_BASE + "/" + chemin, token, options);
 }
 
-// Recupere TOUTES les pages d'une ressource paginee par l'API (DRF pagine
-// par 20 par defaut). Sans ce parcours des pages suivantes ("next"), toute
+// Recupere TOUTES les pages d'une ressource paginee par l'API, 500 lignes par
+// appel. "filtres" (ex: { eleve: 3 }) laisse le serveur faire le tri. Sans ce parcours des pages suivantes ("next"), toute
 // classe dont les eleves ne figurent pas parmi les 20 premiers enregistres
 // en base apparaissait a tort comme vide dans l'interface.
-export async function lister(ressource, token) {
-  let json = await requete(ressource + "/", token);
+export async function lister(ressource, token, filtres) {
+  const params = new URLSearchParams(Object.assign({ page_size: 500 }, filtres || {}));
+  let json = await requete(ressource + "/?" + params.toString(), token);
   if (Array.isArray(json)) return json;
   let tous = (json.results || []).slice();
   let suivant = json.next;
   while (suivant) {
-    json = await requeteBrute(suivant, token);
+    // Chemin relatif : l'adresse absolue renvoyee par le serveur peut etre en
+    // http derriere un proxy, et serait alors bloquee par le navigateur.
+    const adresse = new URL(suivant, window.location.href);
+    json = await requeteBrute(adresse.pathname + adresse.search, token);
     tous = tous.concat(json.results || []);
     suivant = json.next;
   }
   return tous;
+}
+
+export function obtenir(ressource, id, token) {
+  return requete(ressource + "/" + id + "/", token);
 }
 
 export function creer(ressource, token, donnees) {
@@ -177,10 +198,7 @@ export async function modifierParametresAvecLogo(token, donneesFormulaire) {
     headers: { Authorization: "Token " + token },
     body: donneesFormulaire,
   });
-  if (resp.status === 401) {
-    effacerSession();
-    throw new Error("Session expiree, merci de vous reconnecter.");
-  }
+  if (resp.status === 401) throw sessionExpiree();
   const donnees = await resp.json();
   if (!resp.ok) {
     throw new Error(extraireMessageErreur(donnees, "Erreur lors de l'enregistrement."));
@@ -200,10 +218,7 @@ export async function importerElevesCsv(token, fichier) {
     body: donneesFormulaire,
   });
 
-  if (resp.status === 401) {
-    effacerSession();
-    throw new Error("Session expiree, merci de vous reconnecter.");
-  }
+  if (resp.status === 401) throw sessionExpiree();
   const donnees = await resp.json();
   if (!resp.ok) {
     throw new Error(extraireMessageErreur(donnees, "Erreur lors de l'import."));
@@ -256,10 +271,7 @@ export async function soumettreDemandeAcces(donnees) {
 }
 
 export async function listerDemandesAcces(token, statut = "tous") {
-  const params = statut ? "?statut=" + encodeURIComponent(statut) : "";
-  const json = await requete("demandes-acces/" + params, token);
-  if (Array.isArray(json)) return json;
-  return json.results || [];
+  return lister("demandes-acces", token, statut ? { statut: statut } : {});
 }
 
 export function approuverDemandeAcces(token, id) {

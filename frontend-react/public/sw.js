@@ -6,7 +6,7 @@
 // (JS, CSS, icones, page d'entree) est mise en cache, ce qui suffit a
 // rendre l'application installable et a afficher un ecran de demarrage
 // correct meme sans reseau.
-const CACHE_NOM = "magnificat-coquille-v3";
+const CACHE_NOM = "magnificat-coquille-v4";
 const BASE = self.location.pathname.replace(/sw\.js$/, "");
 
 self.addEventListener("install", function (evt) {
@@ -49,7 +49,8 @@ self.addEventListener("fetch", function (evt) {
 
   // Fichiers statiques (JS/CSS/icones) : cache d'abord, reseau en secours,
   // et mise a jour silencieuse du cache pour la prochaine visite.
-  if (url.origin === self.location.origin) {
+  // Limite a /static/ : photos et documents (/media/) sont des donnees privees.
+  if (url.origin === self.location.origin && url.pathname.startsWith("/static/")) {
     evt.respondWith(
       caches.match(evt.request).then(function (reponseCache) {
         const reponseReseau = fetch(evt.request).then(function (reponse) {

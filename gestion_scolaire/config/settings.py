@@ -217,15 +217,10 @@ USE_TZ = True
 # Configuration de l'envoi d'emails (SMTP Gmail ou console locale)
 # ==============================================================================
 # Supporte indifferemment EMAIL_* ou DJANGO_EMAIL_* dans .env ou Render.
-_email_user = config('EMAIL_HOST_USER', default=config('DJANGO_EMAIL_HOST_USER', default='komlanagouvi77@gmail.com')).strip()
-_raw_pwd = config('EMAIL_HOST_PASSWORD', default=config('DJANGO_EMAIL_HOST_PASSWORD', default='kkhh jczu ythy yybk'))
-# Les mots de passe d'application Google comportent souvent 16 lettres séparées par des espaces.
-# Enlever les espaces garantit que Google SMTP valide l'authentification sans erreur 535.
-_email_pwd = _raw_pwd.replace(' ', '').strip() if _raw_pwd else ''
-
-# Sécurité & Robustesse : Si le mot de passe comporte la coquille connue à 15 caractères (un 'y' manquant)
-if _email_pwd == 'kkhhjczuythyybk':
-    _email_pwd = 'kkhhjczuythyyybk'
+# Aucun identifiant n'est ecrit ici : le depot est public.
+_email_user = config('EMAIL_HOST_USER', default=config('DJANGO_EMAIL_HOST_USER', default='')).strip()
+# Google affiche ses mots de passe d'application en 4 blocs separes par des espaces : on les retire.
+_email_pwd = config('EMAIL_HOST_PASSWORD', default=config('DJANGO_EMAIL_HOST_PASSWORD', default='')).replace(' ', '').strip()
 
 EMAIL_HOST = config('EMAIL_HOST', default=config('DJANGO_EMAIL_HOST', default='smtp.gmail.com'))
 EMAIL_PORT = config('EMAIL_PORT', default=config('DJANGO_EMAIL_PORT', default=587, cast=int), cast=int)
@@ -244,7 +239,7 @@ DEFAULT_FROM_EMAIL = config(
     'DEFAULT_FROM_EMAIL',
     default=config(
         'DJANGO_DEFAULT_FROM_EMAIL',
-        default=f'Complexe Scolaire Magnificat <{_email_user}>' if _email_user else 'Complexe Scolaire Magnificat <komlanagouvi77@gmail.com>'
+        default=f'Complexe Scolaire Magnificat <{_email_user}>' if _email_user else 'Complexe Scolaire Magnificat <collegemagnificat2024@gmail.com>'
     )
 )
 
@@ -267,6 +262,11 @@ PAYGATE_AUTH_TOKEN = config('PAYGATE_AUTH_TOKEN', default='')
 FEDAPAY_SECRET_KEY = config('FEDAPAY_SECRET_KEY', default='')
 FEDAPAY_PUBLIC_KEY = config('FEDAPAY_PUBLIC_KEY', default='')
 FEDAPAY_ENVIRONMENT = config('FEDAPAY_ENVIRONMENT', default='live')
+
+# Mode demonstration : simule un paiement SANS qu'aucun argent ne circule.
+# Desactive par defaut en production, et toujours ignore des qu'une
+# passerelle reelle est configuree.
+PAIEMENT_MODE_DEMO = config('PAIEMENT_MODE_DEMO', default=str(DEBUG)) == 'True'
 
 
 
@@ -308,7 +308,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'config.pagination.PaginationStandard',
     'PAGE_SIZE': 20,
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }

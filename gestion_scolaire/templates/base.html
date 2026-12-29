@@ -3,7 +3,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block titre %}Gestion Scolaire Magnificat{% endblock %}</title>
     <link href="{% static 'css/magnificat.css' %}" rel="stylesheet">
 
@@ -26,6 +26,7 @@
                 <span class="crest"><img src="{% static 'img/logo-ecole-defaut.png' %}" alt="Blason Magnificat"></span>Complexe Scolaire Magnificat
             </a>
             <div class="mag-navbar-links">
+                <a href="/app/" class="btn-mag-outline" style="text-decoration:none;">Application</a>
                 <a href="{% url 'scolarite:liste_bulletins' %}" class="btn-mag-outline" style="text-decoration:none;">Bulletins</a>
                 <a href="{% url 'communication:liste_evenements' %}" class="btn-mag-outline" style="text-decoration:none;">Calendrier</a>
                 {% if user.parent or user.enseignant %}

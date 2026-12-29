@@ -28,6 +28,8 @@ def generer_pdf_recu_paiement(paiement):
         rightMargin=1.2 * cm,
         topMargin=1.0 * cm,
         bottomMargin=1.0 * cm,
+        title=f"Reçu de paiement - {paiement.eleve}",
+        author=infos["nom_complet"],
     )
 
     styles = getSampleStyleSheet()
@@ -152,7 +154,7 @@ def generer_pdf_recu_paiement(paiement):
     matricule = eleve.matricule if eleve else "-"
     nom_eleve = f"{eleve.nom.upper()} {eleve.prenom}" if eleve else "-"
     
-    libelle_tranche = dict(paiement.TRANCHE_CHOICES).get(paiement.tranche, f"{paiement.tranche}e tranche" if paiement.tranche else "Scolarité")
+    libelle_tranche = ("1re tranche" if paiement.tranche == 1 else f"{paiement.tranche}e tranche") if paiement.tranche else "Scolarité"
     libelle_mode = dict(paiement.MODE_CHOICES).get(paiement.mode_paiement, paiement.mode_paiement.title())
 
     donnees_grille = [
@@ -160,7 +162,7 @@ def generer_pdf_recu_paiement(paiement):
          Paragraph("Classe :", style_label), Paragraph(classe_nom, style_valeur)],
         [Paragraph("Tranche réglée :", style_label), Paragraph(libelle_tranche, style_valeur),
          Paragraph("Mode de règlement :", style_label), Paragraph(libelle_mode, style_valeur)],
-        [Paragraph("Date du versement :", style_label), Paragraph(str(paiement.date_paiement), style_valeur),
+        [Paragraph("Date du versement :", style_label), Paragraph(paiement.date_paiement.strftime("%d/%m/%Y"), style_valeur),
          Paragraph("Référence interne :", style_label), Paragraph(paiement.reference or "-", style_valeur)],
     ]
 

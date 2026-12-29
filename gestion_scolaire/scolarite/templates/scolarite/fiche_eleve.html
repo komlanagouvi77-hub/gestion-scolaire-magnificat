@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block titre %}Fiche eleve{% endblock %}
+{% block titre %}Fiche élève{% endblock %}
 {% block contenu %}
 <div style="display:flex;align-items:center;gap:1.2rem;margin-bottom:0.3rem;">
     {% if eleve.photo %}
@@ -8,7 +8,7 @@
     {% else %}
     <div style="width:64px;height:78px;background:var(--paper-100);border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--ink-600);font-size:0.7rem;text-align:center;">Pas de photo</div>
     {% endif %}
-    <div class="mag-page-title" style="margin-bottom:0;border-bottom:none;padding-bottom:0;"><span class="eyebrow">Fiche eleve</span> {{ eleve.nom }} {{ eleve.prenom }}</div>
+    <div class="mag-page-title" style="margin-bottom:0;border-bottom:none;padding-bottom:0;"><span class="eyebrow">Fiche élève</span> {{ eleve.nom }} {{ eleve.prenom }}</div>
 </div>
 <p style="color:var(--ink-600);margin-top:0;margin-bottom:1.5rem;">
     Matricule : {{ eleve.matricule }} &nbsp;·&nbsp; Classe : {{ eleve.classe }} &nbsp;·&nbsp; Sexe : {{ eleve.get_sexe_display }}
@@ -20,7 +20,7 @@
 <div class="mag-card" style="margin-bottom:1.5rem;">
     <div class="mag-stat-label" style="margin-bottom:0.9rem;">Notes</div>
     <table class="mag-table" style="border:none;">
-        <thead><tr><th>Trimestre</th><th>Matiere</th><th>Type</th><th style="text-align:center;">Note</th></tr></thead>
+        <thead><tr><th>Trimestre</th><th>Matière</th><th>Type</th><th style="text-align:center;">Note</th></tr></thead>
         <tbody>
             {% for note in notes %}
             <tr>
@@ -30,7 +30,7 @@
                 <td style="text-align:center;">{{ note.valeur }}/20</td>
             </tr>
             {% empty %}
-            <tr><td colspan="4" style="text-align:center;color:var(--ink-600);">Aucune note enregistree.</td></tr>
+            <tr><td colspan="4" style="text-align:center;color:var(--ink-600);">Aucune note enregistrée.</td></tr>
             {% endfor %}
         </tbody>
     </table>
@@ -44,7 +44,7 @@
                 {% for a in absences %}
                 <tr>
                     <td style="padding-left:0;">{{ a.date|date:"d/m/Y" }}</td>
-                    <td style="text-align:right;padding-right:0;">{% if a.justifiee %}Justifiee{% else %}<span style="color:var(--red-600);">Non justifiee</span>{% endif %}</td>
+                    <td style="text-align:right;padding-right:0;">{% if a.justifiee %}Justifiée{% else %}<span style="color:var(--red-600);">Non justifiée</span>{% endif %}</td>
                 </tr>
                 {% empty %}
                 <tr><td style="padding-left:0;color:var(--ink-600);">Aucune absence.</td></tr>
@@ -60,11 +60,11 @@
                 <tr>
                     <td style="padding-left:0;">{{ b.get_trimestre_display }}</td>
                     <td style="text-align:right;padding-right:0;">
-                        {% if b.fichier_pdf %}<a href="{% url 'scolarite:telecharger_bulletin' b.id %}">{{ b.moyenne_generale }}/20 — Telecharger</a>{% else %}Non genere{% endif %}
+                        {% if b.fichier_pdf %}<a href="{% url 'scolarite:telecharger_bulletin' b.id %}">{{ b.moyenne_generale }}/20 — Télécharger</a>{% else %}Non généré{% endif %}
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td style="padding-left:0;color:var(--ink-600);">Aucun bulletin genere.</td></tr>
+                <tr><td style="padding-left:0;color:var(--ink-600);">Aucun bulletin généré.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

@@ -24,5 +24,5 @@ python manage.py collectstatic --no-input
 echo "--- Application des migrations ---"
 python manage.py migrate
 
-echo "--- Initialisation du systeme et donnees initiales ---"
+echo "--- Verification des comptes et parametres (ne modifie pas les donnees) ---"
 python manage.py initialiser_systeme

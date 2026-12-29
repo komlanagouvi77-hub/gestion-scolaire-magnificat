@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -30,7 +32,7 @@ class Matiere(models.Model):
 
 
 class Eleve(models.Model):
-    SEXE_CHOICES = [("M", "Masculin"), ("F", "Feminin")]
+    SEXE_CHOICES = [("M", "Masculin"), ("F", "Féminin")]
 
     matricule = models.CharField(max_length=20, unique=True)
     nom = models.CharField(max_length=100)
@@ -88,6 +90,11 @@ class Note(models.Model):
         return f"{self.eleve} - {self.matiere} - {self.get_type_evaluation_display()} - {self.valeur}/20 (T{self.trimestre})"
 
 
+def generer_code_verification():
+    """Code aleatoire imprime sur le bulletin (sans 0/O/1/I, faciles a confondre)."""
+    return "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10))
+
+
 class Bulletin(models.Model):
     TRIMESTRE_CHOICES = Note.TRIMESTRE_CHOICES
 
@@ -106,9 +113,28 @@ class Bulletin(models.Model):
     )
     date_generation = models.DateTimeField(auto_now_add=True)
     fichier_pdf = models.FileField(upload_to="bulletins/", blank=True, null=True)
+    code_verification = models.CharField(
+        max_length=10, null=True, blank=True, editable=False,
+        help_text="Code secret imprime sur le bulletin, exige pour en verifier le contenu en ligne.",
+    )
 
     class Meta:
         unique_together = ("eleve", "trimestre")
+
+    def save(self, *args, **kwargs):
+        if not self.code_verification:
+            self.code_verification = generer_code_verification()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "code_verification"}
+        super().save(*args, **kwargs)
+
+    @property
+    def numero_certifie(self):
+        return f"{self.pk}-{self.code_verification}"
+
+    def code_valide(self, code):
+        attendu = self.code_verification or ""
+        return bool(attendu) and secrets.compare_digest(str(code).strip().upper().encode(), attendu.encode())
 
     def __str__(self):
         return f"Bulletin {self.eleve} - T{self.trimestre}"
@@ -175,7 +201,7 @@ class Observation(models.Model):
     TYPE_NEUTRE = "neutre"
     TYPE_CHOICES = [
         (TYPE_POSITIVE, "Positive"),
-        (TYPE_NEGATIVE, "Negative"),
+        (TYPE_NEGATIVE, "Négative"),
         (TYPE_NEUTRE, "Neutre"),
     ]
 

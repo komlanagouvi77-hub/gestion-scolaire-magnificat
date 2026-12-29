@@ -11,17 +11,17 @@
 
 <div class="mag-panneau-form" style="margin-bottom:1.8rem;max-width:680px;">
     <div class="mag-section-entete">
-        <div class="mag-stat-label">Creer un compte parent</div>
+        <div class="mag-stat-label">Créer un compte parent</div>
     </div>
     <form method="post">
         {% csrf_token %}
         <div class="mag-grid-2">
             <div class="mag-field"><label>Nom d'utilisateur</label>{{ formulaire.username }}</div>
             <div class="mag-field"><label>Mot de passe</label>{{ formulaire.password }}</div>
-            <div class="mag-field"><label>Prenom</label>{{ formulaire.first_name }}</div>
+            <div class="mag-field"><label>Prénom</label>{{ formulaire.first_name }}</div>
             <div class="mag-field"><label>Nom</label>{{ formulaire.last_name }}</div>
             <div class="mag-field"><label>Email</label>{{ formulaire.email }}</div>
-            <div class="mag-field"><label>Telephone</label>{{ formulaire.telephone }}</div>
+            <div class="mag-field"><label>Téléphone</label>{{ formulaire.telephone }}</div>
         </div>
         <div class="mag-field"><label>Profession</label>{{ formulaire.profession }}</div>
         <div class="mag-field">
@@ -31,7 +31,7 @@
         {% if formulaire.errors %}
         <div style="color:var(--red-600);font-size:0.85rem;margin-bottom:0.8rem;">{{ formulaire.errors }}</div>
         {% endif %}
-        <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.6rem 1.8rem;">Creer le compte</button>
+        <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.6rem 1.8rem;">Créer le compte</button>
     </form>
 </div>
 

@@ -1,5 +1,5 @@
 // src/components/RecuPaiementModal.jsx
-// Recu de paiement imprimable, presente en superposition. Reprend le
+// Reçu de paiement imprimable, presente en superposition. Reprend le
 // contenu de l'ancien recu Django (paiements/recu_paiement.html) afin de
 // ne perdre aucune information deja utile a l'etablissement, avec
 // l'entete officielle (logo + nom de l'ecole) et une mise en page pensee
@@ -32,7 +32,10 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
   const nomEcole = parametres ? parametres.nom_ecole : "Etablissement";
   const initiale = (nomEcole || "?").charAt(0).toUpperCase();
 
+  const [erreur, setErreur] = useState("");
+
   const telechargerPdfOfficiel = async function () {
+    setErreur("");
     try {
       setEnCoursPdf(true);
       const token = obtenirTokenStocke();
@@ -40,7 +43,7 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
       const nomFichier = "recu_officiel_" + nomEleve + "_" + paiement.id + ".pdf";
       await telechargerRecuPaiementPdf(paiement.id, token, nomFichier);
     } catch (err) {
-      alert("Erreur lors du telechargement du recu PDF : " + (err.message || "Erreur inconnue"));
+      setErreur("Impossible de télécharger le reçu : " + (err.message || "réessayez plus tard."));
     } finally {
       setEnCoursPdf(false);
     }
@@ -55,16 +58,16 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
   // disponible, en complement du bouton Imprimer plutot qu'a sa place.
   const partagerRecu = function () {
     const texte = [
-      nomEcole, traduireTexte("Recu de paiement N°") + " " + paiement.id, "",
+      nomEcole, traduireTexte("Reçu de paiement N°") + " " + paiement.id, "",
       traduireTexte("Eleve") + " : " + paiement.eleve_nom,
       traduireTexte("Tranche") + " : " + (paiement.tranche ? paiement.tranche + "e tranche" : "-"),
       traduireTexte("Mode de paiement") + " : " + traduireTexte(LABEL_MODE[paiement.mode_paiement] || paiement.mode_paiement),
-      paiement.reference ? traduireTexte("Reference") + " : " + paiement.reference : null,
-      traduireTexte("Annee scolaire") + " : " + paiement.annee_scolaire,
+      paiement.reference ? traduireTexte("Référence") + " : " + paiement.reference : null,
+      traduireTexte("Année scolaire") + " : " + paiement.annee_scolaire,
       traduireTexte("Date") + " : " + paiement.date_paiement,
-      traduireTexte("Montant paye") + " : " + Number(paiement.montant).toLocaleString(localeActive()) + " FCFA",
+      traduireTexte("Montant payé") + " : " + Number(paiement.montant).toLocaleString(localeActive()) + " FCFA",
     ].filter(Boolean).join("\n");
-    navigator.share({ title: traduireTexte("Recu de paiement N°") + " " + paiement.id, text: texte }).catch(function () {});
+    navigator.share({ title: traduireTexte("Reçu de paiement N°") + " " + paiement.id, text: texte }).catch(function () {});
   };
 
   return (
@@ -79,7 +82,7 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
             disabled={enCoursPdf}
           >
             {enCoursPdf ? <span className="react-spinner" style={{ width: 14, height: 14 }}></span> : <FileText size={15} />}
-            {enCoursPdf ? "Telechargement..." : "Recu Officiel (PDF ReportLab)"}
+            {enCoursPdf ? "Téléchargement..." : "Reçu officiel (PDF)"}
           </button>
           <button type="button" className="btn-mag-outline" style={{ width: "auto", padding: "0.5rem 1.2rem" }} onClick={function () { window.print(); }}>
             Imprimer
@@ -92,6 +95,7 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
           <button type="button" className="mag-btn-lien" style={{ marginLeft: "auto" }} onClick={onFermer}>Fermer</button>
         </div>
 
+        {erreur ? <div className="react-alert-erreur" role="alert">{erreur}</div> : null}
         <div className="react-recu-cadre">
           <div className="react-recu-entete">
             {parametres && parametres.logo ? (
@@ -105,23 +109,23 @@ export default function RecuPaiementModal({ paiement, parametres, onFermer }) {
             </div>
           </div>
 
-          <div id="recu-titre" className="react-recu-titre-doc">Recu de paiement N° {paiement.id}</div>
+          <div id="recu-titre" className="react-recu-titre-doc">Reçu de paiement N° {paiement.id}</div>
 
-          <div className="react-recu-ligne"><span>Eleve</span><span>{paiement.eleve_nom}</span></div>
+          <div className="react-recu-ligne"><span>Élève</span><span>{paiement.eleve_nom}</span></div>
           <div className="react-recu-ligne"><span>Tranche</span><span>{paiement.tranche ? paiement.tranche + "e tranche" : "-"}</span></div>
           <div className="react-recu-ligne"><span>Mode de paiement</span><span>{traduireTexte(LABEL_MODE[paiement.mode_paiement] || paiement.mode_paiement)}</span></div>
           {paiement.reference ? (
-            <div className="react-recu-ligne"><span>Reference</span><span>{paiement.reference}</span></div>
+            <div className="react-recu-ligne"><span>Référence</span><span>{paiement.reference}</span></div>
           ) : null}
-          <div className="react-recu-ligne"><span>Annee scolaire</span><span>{paiement.annee_scolaire}</span></div>
+          <div className="react-recu-ligne"><span>Année scolaire</span><span>{paiement.annee_scolaire}</span></div>
           <div className="react-recu-ligne"><span>Date</span><span>{paiement.date_paiement}</span></div>
 
           <div className="react-recu-montant">
-            <div className="react-recu-montant-label">Montant paye</div>
+            <div className="react-recu-montant-label">Montant payé</div>
             <div className="react-recu-montant-valeur">{Number(paiement.montant).toLocaleString(localeActive())} FCFA</div>
           </div>
 
-          <div className="react-recu-pied">Document genere automatiquement — {nomEcole}</div>
+          <div className="react-recu-pied">Document généré automatiquement — {nomEcole}</div>
         </div>
       </div>
     </div>

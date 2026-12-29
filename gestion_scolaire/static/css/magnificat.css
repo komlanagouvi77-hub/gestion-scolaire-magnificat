@@ -15,7 +15,9 @@
   --line: #E2E8F0;         /* bordures ivoire/or - hairline institutionnel */
 }
 
+*, *::before, *::after { box-sizing: border-box; }
 body {
+  margin: 0;
   background: var(--paper-50);
   color: var(--ink-900);
   font-family: 'Inter', sans-serif;
@@ -694,4 +696,14 @@ input[type="number"]:focus, input[type="email"]:focus, select:focus, textarea:fo
 }
 .mag-table-pro tbody tr:hover {
   background: #F1F5F9 !important;
+}
+/* Champs homogenes, y compris listes, zones de texte et boutons radio. */
+.mag-field select, .mag-field textarea { width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; }
+.mag-field input { max-width: 100%; }
+.mag-field input[type="radio"], .mag-field input[type="checkbox"] { width: auto; margin: 0 0.5rem 0 0; }
+.mag-field div:has(> div > label > input[type="radio"]) { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; }
+.mag-field label:has(input[type="radio"]) { display: inline-flex; align-items: center; margin: 0; cursor: pointer; }
+@media (max-width: 760px) {
+  .mag-container { overflow-x: auto; }
+  .mag-navbar-inner, .mag-navbar-links { flex-wrap: wrap; gap: 0.6rem; }
 }

@@ -100,7 +100,7 @@ export default function Annonces({ token, role }) {
                 id="annonce-destinataires"
                 value={destinataires}
                 onChange={function (e) { setDestinataires(e.target.value); }}
-                style={{ width: "100%", padding: "0.6rem", border: "1px solid var(--line)", borderRadius: "6px" }}
+                style={{ width: "100%", padding: "0.6rem", border: "1px solid #CBD5E1", borderRadius: "6px" }}
               >
                 <option value="tous">Tous (Parents et Enseignants)</option>
                 <option value="parents">Parents uniquement</option>

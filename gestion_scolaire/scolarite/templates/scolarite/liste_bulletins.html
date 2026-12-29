@@ -17,7 +17,7 @@
 <table class="mag-table">
     <thead>
         <tr>
-            <th>Eleve</th>
+            <th>Élève</th>
             <th>Classe</th>
             {% for valeur, libelle in trimestres %}
             <th style="text-align:center;">{{ libelle }}</th>
@@ -33,20 +33,20 @@
             <td style="text-align:center;">
                 {% for b in eleve.bulletins.all %}
                     {% if b.trimestre == valeur %}
-                        <a href="{% url 'scolarite:telecharger_bulletin' b.id %}" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);display:inline-block;">Telecharger</a>
+                        <a href="{% url 'scolarite:telecharger_bulletin' b.id %}" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);display:inline-block;">Télécharger</a>
                     {% endif %}
                 {% endfor %}
                 {% if est_administrateur %}
                 <form method="post" action="{% url 'scolarite:generer_bulletin' eleve.id valeur %}" style="display:inline;">
                     {% csrf_token %}
-                    <button type="submit" class="btn-mag-outline" style="margin-top:0.3rem;display:block;margin-left:auto;margin-right:auto;">Generer</button>
+                    <button type="submit" class="btn-mag-outline" style="margin-top:0.3rem;display:block;margin-left:auto;margin-right:auto;">Générer</button>
                 </form>
                 {% endif %}
             </td>
             {% endfor %}
         </tr>
         {% empty %}
-        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);">Aucun eleve.</td></tr>
+        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);">Aucun élève.</td></tr>
         {% endfor %}
     </tbody>
 </table>

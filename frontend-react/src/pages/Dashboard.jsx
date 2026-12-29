@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { lister, obtenirStatistiquesGlobales, recupererProfil } from "../api.js";
-import { CarteStat, GraphiqueBarres } from "../components/Widgets.jsx";
+import { Alerte, CarteStat, GraphiqueBarres } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { traduireTexte, localeActive } from "../localisation.js";
 import ModalPaiementMobileMoney from "../components/ModalPaiementMobileMoney.jsx";
@@ -9,16 +9,18 @@ import { Smartphone } from "lucide-react";
 function useListe(ressource, token) {
   const [donnees, setDonnees] = useState([]);
   const [chargement, setChargement] = useState(!!ressource);
+  const [echec, setEchec] = useState(false);
   useEffect(function () {
     if (!ressource) { setDonnees([]); setChargement(false); return undefined; }
     let annule = false;
     setChargement(true);
+    setEchec(false);
     lister(ressource, token)
       .then(function (d) { if (!annule) { setDonnees(d); setChargement(false); } })
-      .catch(function () { if (!annule) { setDonnees([]); setChargement(false); } });
+      .catch(function () { if (!annule) { setDonnees([]); setEchec(true); setChargement(false); } });
     return function () { annule = true; };
   }, [ressource, token]);
-  return { donnees: donnees, chargement: chargement };
+  return { donnees: donnees, chargement: chargement, echec: echec };
 }
 
 function formaterDateCourte(dateStr) {
@@ -286,6 +288,8 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
   const paiements = useListe(affichePaiements ? "paiements" : null, token);
   const cours = useListe((estEnseignant || estParent) ? "cours" : null, token);
   const [statsGlobales, setStatsGlobales] = useState(null);
+  const [echecStats, setEchecStats] = useState(false);
+  const [paiementEffectue, setPaiementEffectue] = useState(false);
   const [enfantMobileMoney, setEnfantMobileMoney] = useState(null);
   const [profilUtilisateur, setProfilUtilisateur] = useState(null);
 
@@ -306,11 +310,14 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
     if (estAdmin && token) {
       obtenirStatistiquesGlobales(token)
         .then(function (data) { setStatsGlobales(data); })
-        .catch(function () {});
+        .catch(function () { setEchecStats(true); });
     }
   }, [estAdmin, token]);
 
   const chargementGlobal = eleves.chargement || classes.chargement || absences.chargement || paiements.chargement || cours.chargement;
+
+  // Un chargement rate ne doit jamais passer pour un vrai zero.
+  const chargementEchoue = echecStats || eleves.echec || classes.echec || absences.echec || paiements.echec || cours.echec;
 
   const repartitionParClasse = useMemo(function () {
     const compteurs = {};
@@ -376,7 +383,7 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
   }, []);
 
   const finances = statsGlobales ? statsGlobales.finances : null;
-  const montantPrevu = finances && finances.total_prevu ? Number(finances.total_prevu) : (eleves.donnees.length * 60000 || 1440000);
+  const montantPrevu = finances && finances.total_prevu ? Number(finances.total_prevu) : 0;
   const montantRecouvre = totalRecouvre || (finances ? Number(finances.total_encaisse) : 0);
   const soldeRestant = finances && finances.solde_restant ? Number(finances.solde_restant) : Math.max(0, montantPrevu - montantRecouvre);
   const tauxPct = montantPrevu > 0 ? ((montantRecouvre / montantPrevu) * 100).toFixed(1).replace(".", ",") : "0,0";
@@ -392,6 +399,8 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
           <p style={{ fontSize: "0.85rem", color: "#64748B", margin: "0.2rem 0 0 0" }}>
             {estParent
               ? "Suivi scolaire et financier de vos enfants"
+              : estEnseignant
+              ? "Vos classes, vos élèves et vos prochains cours"
               : traduireTexte("Vue d'ensemble de l'établissement")}
           </p>
         </div>
@@ -400,8 +409,23 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
         </div>
       </div>
 
-      {chargementGlobal ? <Spinner texte="Chargement des données..." /> : (
+      {chargementGlobal ? <Spinner texte="Chargement des données..." /> : chargementEchoue ? (
         <>
+          <Alerte>Impossible de charger toutes les données. Vérifiez votre connexion, puis réessayez.</Alerte>
+          <button type="button" className="mag-btn-primary" onClick={function () { window.location.reload(); }}>Réessayer</button>
+        </>
+      ) : (
+        <>
+          {estAdmin && statsGlobales && statsGlobales.demandes_acces_en_attente > 0 ? (
+            <a
+              href="#/demandes-acces"
+              style={{ display: "block", background: "#FEF3C7", color: "#92400E", border: "1px solid #FCD34D", borderRadius: "8px", padding: "0.8rem 1rem", marginBottom: "1.2rem", fontSize: "0.88rem", fontWeight: 600, textDecoration: "none" }}
+            >
+              {statsGlobales.demandes_acces_en_attente === 1
+                ? "1 demande d'accès attend votre validation"
+                : statsGlobales.demandes_acces_en_attente + " demandes d'accès attendent votre validation"}
+            </a>
+          ) : null}
           {/* Ligne 1 : 4 cartes simples, sobres, uniformes */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem", marginBottom: "1.2rem" }}>
             {estAdmin ? (
@@ -463,7 +487,7 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
                 <CarteStat
                   label="Absences"
                   valeur={absences.donnees.length}
-                  sousTexte="Enregistrées ce trimestre"
+                  sousTexte="Enregistrées cette année"
                   lien="absences"
                 />
                 <CarteStat
@@ -611,26 +635,24 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
                         Derniers paiements enregistrés
                       </div>
                       <span style={{ fontSize: "0.75rem", color: "#64748B" }}>
-                        {paiements.donnees.length} règlements
+                        {paiements.donnees.length} règlement{paiements.donnees.length > 1 ? "s" : ""}
                       </span>
                     </div>
 
                     <div className="mag-table-wrap" style={{ border: "1px solid #E2E8F0", borderRadius: "4px" }}>
-                      <table className="mag-table" style={{ fontSize: "0.82rem" }}>
+                      <table className="mag-table mag-table-dense" style={{ fontSize: "0.82rem" }}>
                         <thead>
                           <tr>
                             <th style={{ padding: "0.45rem 0.6rem" }}>Date</th>
                             <th style={{ padding: "0.45rem 0.6rem" }}>Élève</th>
-                            <th style={{ padding: "0.45rem 0.6rem" }}>Classe</th>
                             <th style={{ padding: "0.45rem 0.6rem" }}>Tranche</th>
                             <th style={{ padding: "0.45rem 0.6rem", textAlign: "right" }}>Montant</th>
-                            <th style={{ padding: "0.45rem 0.6rem" }}>Mode</th>
                           </tr>
                         </thead>
                         <tbody>
                           {derniersPaiements.length === 0 ? (
                             <tr>
-                              <td colSpan={6} style={{ textAlign: "center", color: "#64748B", padding: "1.2rem" }}>
+                              <td colSpan={4} style={{ textAlign: "center", color: "#64748B", padding: "1.2rem" }}>
                                 Aucun paiement enregistré.
                               </td>
                             </tr>
@@ -648,17 +670,19 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
                                     {formaterDateCourte(p.date_paiement)}
                                   </td>
                                   <td style={{ fontWeight: 600, color: "#0F172A" }}>
-                                    {p.eleve_nom || ("Élève #" + p.eleve)}
+                                    <span className="mag-nom-eleve">
+                                      <span>{(p.eleve_nom || "Élève #" + p.eleve).replace(/\s*\([^()]*\)\s*$/, "")}</span>
+                                      <small>{nomClasse}</small>
+                                    </span>
                                   </td>
-                                  <td>{nomClasse}</td>
                                   <td style={{ color: "#475569" }}>
-                                    {p.tranche ? p.tranche + "e tranche" : "Scolarité"}
+                                    <span className="mag-nom-eleve">
+                                      <span>{p.tranche ? (p.tranche === 1 ? "1re" : p.tranche + "e") + " tranche" : "Scolarité"}</span>
+                                      <small>{labelMode}</small>
+                                    </span>
                                   </td>
                                   <td style={{ textAlign: "right", fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>
                                     {Number(p.montant).toLocaleString(localeActive())} FCFA
-                                  </td>
-                                  <td style={{ color: "#475569" }}>
-                                    {labelMode}
                                   </td>
                                 </tr>
                               );
@@ -689,11 +713,11 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
               token={token}
               eleves={eleves.donnees}
               eleveInitialId={enfantMobileMoney}
-              onFermer={function () { setEnfantMobileMoney(null); }}
-              onSucces={function () {
+              onFermer={function () {
                 setEnfantMobileMoney(null);
-                window.location.reload();
+                if (paiementEffectue) window.location.reload();
               }}
+              onSucces={function () { setPaiementEffectue(true); }}
             />
           ) : null}
         </>

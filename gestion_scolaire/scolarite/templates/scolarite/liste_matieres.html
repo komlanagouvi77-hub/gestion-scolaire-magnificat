@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Matieres{% endblock %}
+{% block titre %}Matières{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Configuration</span> Matieres</div>
+<div class="mag-page-title"><span class="eyebrow">Configuration</span> Matières</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -10,7 +10,7 @@
 {% endif %}
 
 <div class="mag-panneau-form" style="margin-bottom:1.8rem;max-width:520px;">
-    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Creer une nouvelle matiere</div>
+    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Créer une nouvelle matière</div>
     <form method="post">
         {% csrf_token %}
         <div class="mag-grid-2">
@@ -23,12 +23,12 @@
                 {{ formulaire.coefficient }}
             </div>
         </div>
-        <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.55rem 1.6rem;margin-top:1rem;">Creer</button>
+        <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.55rem 1.6rem;margin-top:1rem;">Créer</button>
     </form>
 </div>
 
 <div class="mag-section-entete">
-    <div class="mag-stat-label">Liste des matieres</div>
+    <div class="mag-stat-label">Liste des matières</div>
     <span class="mag-compteur-pill">{{ matieres|length }}</span>
 </div>
 
@@ -49,7 +49,7 @@
             </td>
         </tr>
         {% empty %}
-        <tr><td colspan="3" style="text-align:center;color:var(--ink-600);padding:2rem;">Aucune matiere creee.</td></tr>
+        <tr><td colspan="3" style="text-align:center;color:var(--ink-600);padding:2rem;">Aucune matière créée.</td></tr>
         {% endfor %}
     </tbody>
 </table>

@@ -64,6 +64,7 @@ export async function recupererBlobProtege(url, token) {
 
   const reponse = await fetch(url, { headers: entetes });
   if (!reponse.ok) {
+    if (reponse.status === 401) window.dispatchEvent(new Event("magnificat:session-expiree"));
     let msgErreur = "Erreur " + reponse.status;
     try {
       const json = await reponse.json();

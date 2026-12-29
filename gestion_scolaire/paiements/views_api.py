@@ -1,7 +1,3 @@
-import json
-import os
-import urllib.error
-import urllib.request
 import uuid
 from decimal import Decimal
 
@@ -13,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework import serializers
 from drf_spectacular.utils import extend_schema, inline_serializer
 from django.conf import settings
+from django.db import transaction as transaction_bdd
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 
@@ -20,7 +17,7 @@ from comptes.models import Parametres
 from scolarite.models import Classe, Eleve
 from .models import FraisScolarite, Paiement, TransactionEnLigne
 from .serializers import FraisScolariteSerializer, PaiementSerializer
-from .passerelles import obtenir_gestionnaire_paiement
+from .passerelles import STATUT_APPROUVE, STATUT_ECHOUE, obtenir_gestionnaire_paiement
 
 
 class PaiementViewSet(viewsets.ModelViewSet):
@@ -106,7 +103,7 @@ class FraisScolariteViewSet(viewsets.ModelViewSet):
 
     def _verifier_administrateur(self):
         if not hasattr(self.request.user, "administrateur"):
-            raise PermissionDenied("Seul un administrateur peut gerer les frais de scolarite.")
+            raise PermissionDenied("Seul un administrateur peut gérer les frais de scolarité.")
 
     def list(self, request, *args, **kwargs):
         self._verifier_administrateur()
@@ -164,7 +161,7 @@ def situation_financiere(request, classe_id):
     afin qu'aucun ecart de calcul n'existe entre les deux interfaces.
     """
     if not hasattr(request.user, "administrateur"):
-        return Response({"detail": "Seul un administrateur peut consulter la situation financiere."}, status=403)
+        return Response({"detail": "Seul un administrateur peut consulter la situation financière."}, status=403)
 
     classe = get_object_or_404(Classe, pk=classe_id)
     frais_par_tranche = {f.tranche: f.montant_du for f in FraisScolarite.objects.filter(classe=classe)}
@@ -198,6 +195,29 @@ def situation_financiere(request, classe_id):
     })
 
 
+def _enregistrer_paiement(transaction_id, prefixe):
+    """
+    Cree le Paiement officiel d'une transaction confirmee, une seule fois :
+    la ligne est verrouillee pour que le parent et le webhook, arrivant en
+    meme temps, ne puissent pas generer deux paiements.
+    """
+    with transaction_bdd.atomic():
+        tx = TransactionEnLigne.objects.select_for_update().get(pk=transaction_id)
+        if tx.paiement_genere_id is None and tx.statut != TransactionEnLigne.STATUT_APPROUVEE:
+            tx.paiement_genere = Paiement.objects.create(
+                eleve=tx.eleve,
+                tranche=tx.tranche,
+                montant=tx.montant,
+                mode_paiement="mobile_money",
+                reference=f"{prefixe}-{tx.reference_interne}",
+                annee_scolaire=Parametres.charger().annee_scolaire_active,
+                enregistre_par=tx.initie_par,
+            )
+            tx.statut = TransactionEnLigne.STATUT_APPROUVEE
+            tx.save()
+        return tx
+
+
 @extend_schema(
     request=inline_serializer(
         name="InitierPaiementMobileMoneyRequest",
@@ -219,6 +239,7 @@ def situation_financiere(request, classe_id):
             "operateur_nom": serializers.CharField(),
             "telephone": serializers.CharField(),
             "fedapay_url": serializers.CharField(allow_null=True),
+            "mode_demo": serializers.BooleanField(),
             "instructions": serializers.CharField(),
         },
     ),
@@ -229,8 +250,8 @@ def initier_paiement_mobile_money(request):
     """
     Initie un paiement Mobile Money (T-Money ou Flooz).
     Accessible a l'Administrateur et aux Parents (pour leurs enfants).
-    Contacte FedaPay si configure (FEDAPAY_SECRET_KEY dans l'environnement),
-    ou prepare la transaction locale en attente de validation push USSD.
+    Transmet la demande a la passerelle configuree. Sans passerelle, seul le
+    mode demonstration explicite (PAIEMENT_MODE_DEMO) permet de continuer.
     """
     utilisateur = request.user
     donnees = request.data
@@ -242,14 +263,25 @@ def initier_paiement_mobile_money(request):
     telephone = str(donnees.get("telephone", "")).strip().replace(" ", "").replace("-", "")
 
     if not eleve_id or not tranche or not montant_str:
-        return Response({"detail": "Eleve, tranche et montant sont requis."}, status=400)
+        return Response({"detail": "Élève, tranche et montant sont requis."}, status=400)
 
     try:
         montant = Decimal(str(montant_str))
         if montant <= 0:
-            return Response({"detail": "Le montant doit etre superieur a 0 FCFA."}, status=400)
+            return Response({"detail": "Le montant doit être supérieur à 0 FCFA."}, status=400)
+        if montant != montant.to_integral_value() or montant > Decimal("99999999"):
+            return Response({"detail": "Le montant doit être un nombre entier de FCFA."}, status=400)
     except Exception:
         return Response({"detail": "Montant invalide."}, status=400)
+
+    try:
+        tranche = int(tranche)
+    except (TypeError, ValueError):
+        tranche = None
+    if tranche not in dict(FraisScolarite.TRANCHE_CHOICES):
+        return Response({"detail": "Tranche invalide : choisissez 1, 2 ou 3."}, status=400)
+    if operateur not in dict(TransactionEnLigne.OPERATEUR_CHOICES):
+        return Response({"detail": "Opérateur invalide : choisissez T-Money ou Flooz."}, status=400)
 
     eleve = get_object_or_404(Eleve, pk=eleve_id)
 
@@ -262,7 +294,7 @@ def initier_paiement_mobile_money(request):
 
     # Validation du numero togolais (+228 ou 8 chiffres)
     if not telephone:
-        return Response({"detail": "Le numero de telephone Mobile Money est obligatoire."}, status=400)
+        return Response({"detail": "Le numéro de téléphone Mobile Money est obligatoire."}, status=400)
 
     clean_tel = telephone
     if clean_tel.startswith("+228"):
@@ -270,16 +302,23 @@ def initier_paiement_mobile_money(request):
     elif clean_tel.startswith("00228"):
         clean_tel = clean_tel[5:]
     if len(clean_tel) != 8 or not clean_tel.isdigit():
-        return Response({"detail": "Le numero de telephone doit comporter 8 chiffres togolais (ex: 90123456)."}, status=400)
+        return Response({"detail": "Le numéro de téléphone doit comporter 8 chiffres togolais (ex: 90123456)."}, status=400)
 
     # Generation de la reference unique de transaction
-    code_alea = uuid.uuid4().hex[:6].upper()
+    code_alea = uuid.uuid4().hex[:12].upper()
     prefixe_op = "TM" if operateur == "tmoney" else "FL"
     ref_interne = f"TX-{prefixe_op}-{code_alea}"
 
     passerelle = obtenir_gestionnaire_paiement()
     fedapay_url = None
-    ref_passerelle = f"PASS-{prefixe_op}-{code_alea}"
+    ref_passerelle = ""
+    mode_demo = passerelle is None and settings.PAIEMENT_MODE_DEMO
+
+    if passerelle is None and not mode_demo:
+        return Response(
+            {"detail": "Le paiement en ligne n'est pas encore activé. Merci de régler auprès de l'établissement."},
+            status=503,
+        )
 
     if passerelle:
         description_tx = f"Scolarite {eleve.nom} {eleve.prenom} - T{tranche}"
@@ -290,17 +329,19 @@ def initier_paiement_mobile_money(request):
             telephone=clean_tel,
             description=description_tx,
         )
-        if reponse.succes:
-            if reponse.reference_passerelle:
-                ref_passerelle = reponse.reference_passerelle
-            if reponse.url_paiement:
-                fedapay_url = reponse.url_paiement
+        if not reponse.succes:
+            return Response(
+                {"detail": "L'opérateur n'a pas accepté la demande. Aucun paiement n'a été enregistré."},
+                status=502,
+            )
+        ref_passerelle = reponse.reference_passerelle or ""
+        fedapay_url = reponse.url_paiement
 
-    transaction = TransactionEnLigne.objects.create(
+    TransactionEnLigne.objects.create(
         reference_interne=ref_interne,
         reference_passerelle=ref_passerelle,
         eleve=eleve,
-        tranche=int(tranche),
+        tranche=tranche,
         montant=montant,
         operateur=operateur,
         telephone=telephone,
@@ -317,6 +358,7 @@ def initier_paiement_mobile_money(request):
         "operateur_nom": nom_op,
         "telephone": telephone,
         "fedapay_url": fedapay_url,
+        "mode_demo": mode_demo,
         "instructions": f"Demande transmise au +228 {clean_tel}. Veuillez valider la transaction de {int(montant):,} FCFA avec votre code secret {nom_op}.",
     })
 
@@ -330,8 +372,9 @@ def initier_paiement_mobile_money(request):
         name="ValiderPaiementMobileMoneyResponse",
         fields={
             "succes": serializers.BooleanField(),
+            "statut": serializers.CharField(),
             "message": serializers.CharField(),
-            "paiement_id": serializers.IntegerField(),
+            "paiement_id": serializers.IntegerField(required=False),
             "reference": serializers.CharField(),
             "eleve_nom": serializers.CharField(required=False),
             "montant": serializers.CharField(required=False),
@@ -343,46 +386,53 @@ def initier_paiement_mobile_money(request):
 @permission_classes([IsAuthenticated])
 def valider_paiement_mobile_money(request):
     """
-    Finalise et valide la transaction Mobile Money.
-    Cree l'enregistrement officiel Paiement et associe le recu.
+    Demande au serveur de verifier un paiement Mobile Money. Le Paiement
+    officiel (et donc le recu) n'est cree que si l'operateur confirme : la
+    seule parole du navigateur ne suffit jamais. Reserve au parent de l'eleve
+    et a l'Administrateur.
     """
     reference = request.data.get("reference")
-
     if not reference:
-        return Response({"detail": "Reference de transaction requise."}, status=400)
+        return Response({"detail": "Référence de transaction requise."}, status=400)
 
     transaction = get_object_or_404(TransactionEnLigne, reference_interne=reference)
 
-    if transaction.statut == TransactionEnLigne.STATUT_APPROUVEE and transaction.paiement_genere:
-        return Response({
-            "succes": True,
-            "message": "Paiement deja valide.",
-            "paiement_id": transaction.paiement_genere.id,
-            "reference": transaction.reference_interne,
-        })
+    utilisateur = request.user
+    if hasattr(utilisateur, "parent"):
+        if not utilisateur.parent.eleves.filter(pk=transaction.eleve_id).exists():
+            raise PermissionDenied("Cette transaction ne concerne pas l'un de vos enfants.")
+    elif not hasattr(utilisateur, "administrateur"):
+        raise PermissionDenied("Seul un parent ou un administrateur peut valider un paiement.")
 
-    parametres = Parametres.charger()
-    annee_scolaire = parametres.annee_scolaire_active if parametres else "2026-2027"
+    if transaction.statut != TransactionEnLigne.STATUT_APPROUVEE:
+        passerelle = obtenir_gestionnaire_paiement()
+        if passerelle is not None:
+            statut = passerelle.verifier_statut(transaction)
+            prefixe = transaction.operateur.upper()
+        elif settings.PAIEMENT_MODE_DEMO:
+            statut = STATUT_APPROUVE
+            prefixe = f"DEMO-{transaction.operateur.upper()}"
+        else:
+            return Response({"detail": "Le paiement en ligne n'est pas encore activé."}, status=503)
 
-    # Creation officielle du paiement
-    paiement = Paiement.objects.create(
-        eleve=transaction.eleve,
-        tranche=transaction.tranche,
-        montant=transaction.montant,
-        mode_paiement="mobile_money",
-        reference=f"{transaction.operateur.upper()}-{transaction.reference_interne}",
-        annee_scolaire=annee_scolaire,
-        enregistre_par=request.user,
-    )
-
-    transaction.statut = TransactionEnLigne.STATUT_APPROUVEE
-    transaction.paiement_genere = paiement
-    transaction.save()
+        if statut == STATUT_ECHOUE:
+            transaction.statut = TransactionEnLigne.STATUT_ECHOUEE
+            transaction.save(update_fields=["statut", "date_mise_a_jour"])
+            return Response({"detail": "Le paiement a été refusé, annulé ou a expiré. Aucun montant n'a été enregistré."}, status=400)
+        if statut != STATUT_APPROUVE:
+            return Response({
+                "succes": False,
+                "statut": "en_attente",
+                "message": "L'opérateur n'a pas encore confirmé ce paiement. Validez-le sur votre téléphone, puis réessayez.",
+                "reference": transaction.reference_interne,
+            }, status=202)
+        transaction = _enregistrer_paiement(transaction.pk, prefixe)
 
     return Response({
         "succes": True,
+        "statut": "approuvee",
         "message": f"Paiement de {int(transaction.montant):,} FCFA confirme par {transaction.get_operateur_display()} !",
-        "paiement_id": paiement.id,
+        "paiement_id": transaction.paiement_genere_id,
         "reference": transaction.reference_interne,
         "eleve_nom": str(transaction.eleve),
         "montant": str(transaction.montant),
@@ -404,57 +454,31 @@ def valider_paiement_mobile_money(request):
 @permission_classes([AllowAny])
 def webhook_fedapay(request):
     """
-    Webhook public appele automatiquement par les agregateurs :
-    - PayGate Global Togo (identifier, status=0, tx_reference)
-    - FedaPay UEMOA (event='transaction.approved', entity.id)
+    Webhook public appele par les agregateurs :
+    - PayGate Global Togo (identifier, tx_reference)
+    - FedaPay UEMOA (entity.id)
+
+    N'importe qui peut appeler cette adresse : son contenu sert UNIQUEMENT a
+    retrouver la transaction. Le serveur interroge ensuite lui-meme
+    l'operateur, et n'enregistre le paiement que si celui-ci le confirme.
     """
-    corps = request.data or {}
+    corps = request.data if isinstance(request.data, dict) else {}
+    entite = corps.get("entity") if isinstance(corps.get("entity"), dict) else {}
 
-    # 1. Format PayGate Global Togo
-    identifier = corps.get("identifier")
-    paygate_status = corps.get("status")
-    if identifier and str(paygate_status) in ["0", "success", "approved"]:
-        tx = TransactionEnLigne.objects.filter(reference_interne=identifier).first()
-        if tx and tx.statut != TransactionEnLigne.STATUT_APPROUVEE:
-            parametres = Parametres.charger()
-            annee = parametres.annee_scolaire_active if parametres else "2026-2027"
-            p = Paiement.objects.create(
-                eleve=tx.eleve,
-                tranche=tx.tranche,
-                montant=tx.montant,
-                mode_paiement="mobile_money",
-                reference=f"PAYGATE-{identifier}",
-                annee_scolaire=annee,
-                enregistre_par=tx.initie_par,
-            )
-            tx.statut = TransactionEnLigne.STATUT_APPROUVEE
-            tx.paiement_genere = p
-            tx.save()
-            return Response({"succes": True, "statut": "approuvee", "message": "Paiement PayGate confirme avec succes."}, status=200)
+    transaction = None
+    if corps.get("identifier"):
+        transaction = TransactionEnLigne.objects.filter(reference_interne=str(corps["identifier"])).first()
+    elif entite.get("id"):
+        transaction = TransactionEnLigne.objects.filter(reference_passerelle=str(entite["id"])).first()
 
-    # 2. Format FedaPay UEMOA
-    event = corps.get("name") or corps.get("event")
-    entity = corps.get("entity", {}) if isinstance(corps.get("entity"), dict) else {}
-    ref_passerelle = str(entity.get("id", ""))
-    statut = entity.get("status")
+    passerelle = obtenir_gestionnaire_paiement()
+    if (
+        transaction is not None
+        and passerelle is not None
+        and transaction.statut != TransactionEnLigne.STATUT_APPROUVEE
+        and passerelle.verifier_statut(transaction) == STATUT_APPROUVE
+    ):
+        _enregistrer_paiement(transaction.pk, transaction.operateur.upper())
+        return Response({"succes": True, "statut": "approuvee"})
 
-    if event == "transaction.approved" or statut == "approved":
-        tx = TransactionEnLigne.objects.filter(reference_passerelle=ref_passerelle).first()
-        if tx and tx.statut != TransactionEnLigne.STATUT_APPROUVEE:
-            parametres = Parametres.charger()
-            annee = parametres.annee_scolaire_active if parametres else "2026-2027"
-            p = Paiement.objects.create(
-                eleve=tx.eleve,
-                tranche=tx.tranche,
-                montant=tx.montant,
-                mode_paiement="mobile_money",
-                reference=f"FEDAPAY-{ref_passerelle}",
-                annee_scolaire=annee,
-                enregistre_par=tx.initie_par,
-            )
-            tx.statut = TransactionEnLigne.STATUT_APPROUVEE
-            tx.paiement_genere = p
-            tx.save()
-            return Response({"succes": True, "statut": "approuvee", "status": "Paiement confirme avec succes."}, status=200)
-
-    return Response({"succes": True, "statut": "recu", "status": "Evenement recu."}, status=200)
+    return Response({"succes": True, "statut": "recu"})

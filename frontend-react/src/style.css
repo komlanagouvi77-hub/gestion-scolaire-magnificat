@@ -4409,3 +4409,165 @@ html.dark .react-pdf-pied {
 
 
 
+/* ============================================================
+   HARMONISATION : regles communes a tous les ecrans.
+   Placees en dernier pour l'emporter sur les definitions plus haut.
+   ============================================================ */
+:root {
+  --bleu-action: #1E3A8A;
+  --bleu-action-survol: #1D4ED8;
+}
+
+/* Une seule police partout, y compris boutons et champs. */
+button, input, select, textarea { font-family: inherit; }
+
+/* --- Boutons ------------------------------------------------ */
+.mag-btn-primary {
+  width: auto;
+  background: var(--bleu-action);
+  padding: 0.6rem 1.4rem;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+}
+.mag-btn-primary:hover:not(:disabled) { background: var(--bleu-action-survol); }
+.react-btn-connexion { width: 100%; padding: 0.75rem 1rem; }
+
+.btn-mag-outline,
+.mag-btn-secondary,
+.mag-btn-secondaire {
+  background: #ffffff;
+  color: var(--bleu-action);
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 0.55rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-mag-outline:hover:not(:disabled),
+.mag-btn-secondary:hover:not(:disabled),
+.mag-btn-secondaire:hover:not(:disabled) { background: #F1F5F9; border-color: #94A3B8; }
+
+.mag-btn-primary:disabled,
+.btn-mag-outline:disabled,
+.mag-btn-secondary:disabled,
+.mag-btn-lien:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.mag-btn-primary:focus-visible,
+.btn-mag-outline:focus-visible,
+.mag-btn-secondary:focus-visible,
+.mag-card-cliquable:focus-visible,
+.react-bloc-classe-entete:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+
+.mag-btn-retour { padding-left: 0; margin-bottom: 0.6rem; }
+.mag-btn-retour:hover { background: none; text-decoration: underline; }
+
+/* --- Champs ------------------------------------------------- */
+.mag-field { margin-bottom: 1rem; }
+.mag-field input,
+.mag-field select,
+.mag-field textarea {
+  margin-bottom: 0;
+  background: #ffffff;
+  border: 1px solid #CBD5E1;
+  color: var(--ink-900);
+}
+.mag-field input[type="checkbox"],
+.mag-field input[type="radio"] { width: auto; flex-shrink: 0; }
+input[type="file"] { max-width: 100%; }
+input[type="file"]::file-selector-button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--bleu-action);
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 5px;
+  padding: 0.3rem 0.75rem;
+  margin-right: 0.7rem;
+  cursor: pointer;
+}
+
+/* --- Titres de section, badges, alertes --------------------- */
+.mag-section-entete .mag-stat-label {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+.mag-badge { white-space: nowrap; }
+.mag-badge-succes, .mag-badge-erreur {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mag-badge-succes { background: #F0FDF4; color: #15803D; border-color: #BBF7D0; }
+.mag-badge-erreur { background: #FEF2F2; color: #B91C1C; border-color: #FECACA; }
+
+.react-alert-erreur { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.react-alert-succes { background: #F0FDF4; border-color: #BBF7D0; color: #166534; }
+.react-alert-info {
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+}
+
+/* --- Cartes : seules celles qui se cliquent reagissent au survol --- */
+.mag-card:not(.mag-card-cliquable):hover {
+  transform: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  border-color: var(--line);
+}
+
+/* --- Tableaux ------------------------------------------------ */
+.mag-nom-eleve { display: inline-flex; flex-direction: column; white-space: nowrap; line-height: 1.35; }
+.mag-nom-eleve small { font-size: 0.75rem; font-weight: 500; color: var(--ink-600); }
+.mag-table-dense th, .mag-table-dense td { padding-left: 0.6rem; padding-right: 0.6rem; }
+.mag-table-dense .mag-btn-lien, .mag-table-dense .mag-btn-supprimer { padding: 0.35rem 0.3rem; }
+
+/* Grilles : une colonne ne doit jamais depasser l'ecran. */
+.mag-grid-2col-equal > *, .mag-grid-2 > *,
+.react-grille-asymetrique-1-2 > *, .react-grille-asymetrique-2-1 > * { min-width: 0; }
+
+/* --- Menu lateral : toujours visible pendant le defilement --- */
+.react-nav-link.actif { color: #ffffff; }
+html, body, .react-shell { overflow-x: clip; }
+
+@media (min-width: 821px) {
+  .react-sidebar { position: sticky; top: 0; height: 100vh; align-self: flex-start; z-index: 20; }
+  .react-sidebar-nav { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+  .react-sidebar-logo-zone { margin-bottom: 1rem; padding-bottom: 0.9rem; }
+  .react-sidebar-section { margin-bottom: 0.9rem; }
+}
+
+/* --- Telephone ------------------------------------------------ */
+@media (max-width: 820px) {
+  .react-header { flex-wrap: nowrap; position: sticky; top: 0; z-index: 50; }
+  .react-header-gauche { flex-wrap: nowrap; min-width: 0; }
+  .react-header-ecole { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .react-header-droite { flex-shrink: 0; }
+  .react-contenu { padding: 1.25rem 1rem 2rem; }
+  /* L'ombre du menu ferme debordait sur le bord gauche de l'ecran. */
+  .react-sidebar:not(.mobile-ouverte) { box-shadow: none; }
+  /* Mieux vaut faire glisser le tableau que couper chaque mot. */
+  .mag-table th, .mag-table td { min-width: 5.5rem; }
+  .mag-table th { white-space: nowrap; }
+  .mag-grid-2col-equal { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .mag-grid-4-auto { grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+  .mag-grid-4-auto > .mag-card { padding: 0.85rem 0.9rem !important; }
+}
+
+/* Connexion et demande d'acces : le panneau de l'ecole reste visible
+   pendant le defilement d'un long formulaire. */
+@media (min-width: 961px) {
+  .react-login-split { overflow-x: clip; }
+  .react-login-panneau { position: sticky; top: 0; height: 100vh; align-self: flex-start; }
+}

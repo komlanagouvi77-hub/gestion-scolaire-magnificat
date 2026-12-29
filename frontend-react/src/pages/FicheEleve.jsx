@@ -6,16 +6,28 @@
 // visibles). Seul un Enseignant de la classe (ou l'Administrateur) peut
 // ajouter une observation.
 import { useState, useEffect } from "react";
-import { lister, creer } from "../api.js";
+import { lister, obtenir, creer } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { telechargerFichierProtege, recupererBlobProtege } from "../telecharger.js";
 import { traduireTexte, localeActive } from "../localisation.js";
 import VisualiseurPdfModal from "../components/VisualiseurPdfModal.jsx";
-import { Eye, Download, MessageCircle } from "lucide-react";
+import { ArrowLeft, Eye, Download } from "lucide-react";
 
-const LABEL_TYPE_OBS = { positive: "Positive", negative: "Negative", neutre: "Neutre" };
+const LABEL_TYPE_OBS = { positive: "Positive", negative: "Négative", neutre: "Neutre" };
 const CLASSE_TYPE_OBS = { positive: "mag-badge-succes", negative: "mag-badge-erreur", neutre: "mag-badge" };
+
+const LABEL_TYPE_EVALUATION = { devoir: "Devoir", interrogation: "Interrogation", composition: "Composition" };
+
+function formaterDate(dateIso) {
+  if (!dateIso) return "-";
+  return new Date(dateIso + "T00:00:00").toLocaleDateString(localeActive(), { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formaterNote(valeur) {
+  if (valeur === null || valeur === undefined || valeur === "") return "-";
+  return Number(valeur).toFixed(2).replace(".", ",") + " / 20";
+}
 
 export default function FicheEleve({ eleveId, token, role }) {
   const peutAjouterObservation = role === "administrateur" || role === "enseignant";
@@ -68,10 +80,10 @@ export default function FicheEleve({ eleveId, token, role }) {
       const urlTelechargement = bulletin.fichier_pdf || ("/api/bulletins/" + bulletin.id + "/telecharger/");
       const nomFichier = "bulletin_" + (eleve ? (eleve.nom + "_" + eleve.prenom).replace(/[^a-zA-Z0-9_-]/g, "_") : "eleve") + "_T" + bulletin.trimestre + ".pdf";
       await telechargerFichierProtege(urlTelechargement, token, nomFichier);
-      setMessage({ type: "succes", texte: "Bulletin telecharge avec succes." });
+      setMessage({ type: "succes", texte: "Bulletin téléchargé avec succès." });
     } catch (err) {
       console.error("Erreur de telechargement bulletin:", err);
-      setMessage({ type: "erreur", texte: "Impossible de telecharger ce bulletin : " + (err.message || "") });
+      setMessage({ type: "erreur", texte: "Impossible de télécharger ce bulletin : " + (err.message || "") });
     }
     setEnCoursTelechargement(null);
   };
@@ -79,17 +91,16 @@ export default function FicheEleve({ eleveId, token, role }) {
   const chargerTout = function () {
     setStatut("chargement");
     Promise.all([
-      lister("eleves", token), lister("notes", token), lister("absences", token),
-      lister("bulletins", token), lister("observations", token),
+      obtenir("eleves", eleveId, token),
+      lister("notes", token, { eleve: eleveId }), lister("absences", token, { eleve: eleveId }),
+      lister("bulletins", token, { eleve: eleveId }), lister("observations", token, { eleve: eleveId }),
     ]).then(function (resultats) {
-      const [tousEleves, toutesNotes, toutesAbsences, tousBulletins, toutesObs] = resultats;
-      const e = tousEleves.find(function (el) { return String(el.id) === String(eleveId); });
-      setEleve(e || null);
-      setNotes(toutesNotes.filter(function (n) { return String(n.eleve) === String(eleveId); }));
-      setAbsences(toutesAbsences.filter(function (a) { return String(a.eleve) === String(eleveId); }));
-      setBulletins(tousBulletins.filter(function (b) { return String(b.eleve) === String(eleveId); }));
-      setObservations(toutesObs.filter(function (o) { return String(o.eleve) === String(eleveId); }));
-      setStatut(e ? "ok" : "introuvable");
+      setEleve(resultats[0]);
+      setNotes(resultats[1]);
+      setAbsences(resultats[2]);
+      setBulletins(resultats[3]);
+      setObservations(resultats[4]);
+      setStatut("ok");
     }).catch(function () { setStatut("refuse"); });
   };
 
@@ -104,7 +115,7 @@ export default function FicheEleve({ eleveId, token, role }) {
         eleve: Number(eleveId), type_observation: typeObs, contenu: contenuObs, visible_parent: visibleParent,
       });
       setContenuObs(""); setTypeObs("neutre"); setVisibleParent(true);
-      setMessage({ type: "succes", texte: "Observation enregistree." });
+      setMessage({ type: "succes", texte: "Observation enregistrée." });
       chargerTout();
     } catch (err) {
       setMessage({ type: "erreur", texte: err.message });
@@ -112,17 +123,24 @@ export default function FicheEleve({ eleveId, token, role }) {
     setEnCours(false);
   };
 
-  if (statut === "chargement") return <Spinner texte="Chargement de la fiche eleve..." />;
-  if (statut === "refuse" || statut === "introuvable") {
-    return <Alerte>Impossible d'afficher cette fiche eleve.</Alerte>;
+  if (statut === "chargement") return <Spinner texte="Chargement de la fiche de l'élève..." />;
+  const boutonRetour = (
+    <button type="button" className="mag-btn-lien mag-btn-retour" onClick={function () { window.location.hash = "/eleves"; }}>
+      <ArrowLeft size={15} /> {role === "parent" ? "Retour à mes enfants" : "Retour à la liste des élèves"}
+    </button>
+  );
+
+  if (statut === "refuse") {
+    return <>{boutonRetour}<Alerte>Cette fiche n'existe pas ou ne vous est pas accessible.</Alerte></>;
   }
 
   const nbAbsencesNonJustifiees = absences.filter(function (a) { return !a.justifiee; }).length;
 
   return (
     <>
+      {boutonRetour}
       <div className="mag-page-title">
-        {eleve.nom} {eleve.prenom}
+        <h1>{eleve.nom} {eleve.prenom}</h1>
       </div>
 
       {message && !peutAjouterObservation ? <Alerte type={message.type}>{message.texte}</Alerte> : null}
@@ -143,8 +161,8 @@ export default function FicheEleve({ eleveId, token, role }) {
           <div className="mag-grid-4-auto" style={{ flex: 1, minWidth: "260px" }}>
             <div><div className="mag-stat-label">Matricule</div><div style={{ fontWeight: 600 }}>{eleve.matricule}</div></div>
             <div><div className="mag-stat-label">Classe</div><div style={{ fontWeight: 600 }}>{eleve.classe_nom || "-"}</div></div>
-            <div><div className="mag-stat-label">Sexe</div><div style={{ fontWeight: 600 }}>{eleve.sexe === "F" ? "Feminin" : "Masculin"}</div></div>
-            <div><div className="mag-stat-label">Absences non justifiees</div><div style={{ fontWeight: 600, color: nbAbsencesNonJustifiees > 0 ? "var(--red-600)" : undefined }}>{nbAbsencesNonJustifiees}</div></div>
+            <div><div className="mag-stat-label">Sexe</div><div style={{ fontWeight: 600 }}>{eleve.sexe === "F" ? "Féminin" : "Masculin"}</div></div>
+            <div><div className="mag-stat-label">Absences non justifiées</div><div style={{ fontWeight: 600, color: nbAbsencesNonJustifiees > 0 ? "var(--red-600)" : undefined }}>{nbAbsencesNonJustifiees}</div></div>
           </div>
         </div>
       </div>
@@ -157,7 +175,6 @@ export default function FicheEleve({ eleveId, token, role }) {
           {eleve.enseignants_details && eleve.enseignants_details.length > 0 ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }}>
               {eleve.enseignants_details.map(function (prof) {
-                const telClean = (prof.telephone || "").replace(/[^0-9]/g, "");
                 return (
                   <div key={prof.id} style={{ display: "flex", alignItems: "center", gap: "0.8rem", padding: "0.7rem 1.1rem", border: "1px solid var(--line)", borderRadius: "8px", background: "var(--card-bg, #fff)" }}>
                     <span className="mag-avatar" style={{ width: "34px", height: "34px", fontSize: "0.85rem", background: "rgba(2, 132, 199, 0.1)", color: "#0284C7", fontWeight: 700 }}>
@@ -171,7 +188,12 @@ export default function FicheEleve({ eleveId, token, role }) {
                     
                     <button
                       type="button"
-                      onClick={function () { window.location.hash = "/messagerie"; }}
+                      onClick={function () {
+                        try {
+                          sessionStorage.setItem("mag_preselection_messagerie", JSON.stringify({ destinataireId: String(prof.id), eleveId: String(eleve.id) }));
+                        } catch (e) {}
+                        window.location.hash = "/messagerie";
+                      }}
                       className="btn-mag-outline"
                       style={{
                         fontSize: "0.75rem",
@@ -182,7 +204,7 @@ export default function FicheEleve({ eleveId, token, role }) {
                         gap: "0.25rem",
                         marginLeft: "0.3rem",
                       }}
-                      title="Envoyer un message interne dans l'application"
+                      title={"Écrire à " + prof.nom}
                     >
                       Messagerie
                     </button>
@@ -209,7 +231,7 @@ export default function FicheEleve({ eleveId, token, role }) {
                     </span>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>{p.nom}</div>
-                      <div style={{ fontSize: "0.8rem", color: "var(--ink-600)" }}>{p.telephone || "Aucun numero"}</div>
+                      <div style={{ fontSize: "0.8rem", color: "var(--ink-600)" }}>{p.telephone || "Numéro non renseigné"}</div>
                     </div>
                     
                   </div>
@@ -223,12 +245,12 @@ export default function FicheEleve({ eleveId, token, role }) {
       <div className="mag-section-entete"><div className="mag-stat-label">Notes</div><span className="mag-compteur-pill">{notes.length}</span></div>
       <div className="mag-table-wrap" style={{ marginBottom: "2rem" }}>
         <table className="mag-table mag-table-pro">
-          <thead><tr><th>Matiere</th><th>Type</th><th>Trimestre</th><th>Valeur</th></tr></thead>
+          <thead><tr><th>Matière</th><th>Type</th><th>Trimestre</th><th>Note</th></tr></thead>
           <tbody>
             {notes.length === 0 ? (
-              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune note enregistree.</td></tr>
+              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune note enregistrée.</td></tr>
             ) : notes.map(function (n) {
-              return <tr key={n.id}><td>{n.matiere_nom}</td><td>{n.type_evaluation}</td><td>Trim. {n.trimestre}</td><td style={{ fontWeight: 600 }}>{n.valeur}/20</td></tr>;
+              return <tr key={n.id}><td>{n.matiere_nom}</td><td>{LABEL_TYPE_EVALUATION[n.type_evaluation] || n.type_evaluation}</td><td>Trim. {n.trimestre}</td><td style={{ fontWeight: 600 }}>{formaterNote(n.valeur)}</td></tr>;
             })}
           </tbody>
         </table>
@@ -237,15 +259,15 @@ export default function FicheEleve({ eleveId, token, role }) {
       <div className="mag-section-entete"><div className="mag-stat-label">Absences</div><span className="mag-compteur-pill">{absences.length}</span></div>
       <div className="mag-table-wrap" style={{ marginBottom: "2rem" }}>
         <table className="mag-table mag-table-pro">
-          <thead><tr><th>Date</th><th>Justifiee</th><th>Motif</th></tr></thead>
+          <thead><tr><th>Date</th><th>Statut</th><th>Motif</th></tr></thead>
           <tbody>
             {absences.length === 0 ? (
-              <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune absence enregistree.</td></tr>
+              <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune absence enregistrée.</td></tr>
             ) : absences.map(function (a) {
               return (
                 <tr key={a.id}>
-                  <td>{a.date}</td>
-                  <td>{a.justifiee ? <span className="mag-badge-succes">Justifiee</span> : <span className="mag-badge-erreur">Non justifiee</span>}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{formaterDate(a.date)}</td>
+                  <td>{a.justifiee ? <span className="mag-badge-succes">Justifiée</span> : <span className="mag-badge-erreur">Non justifiée</span>}</td>
                   <td style={{ color: "var(--ink-600)" }}>{a.motif || "-"}</td>
                 </tr>
               );
@@ -260,13 +282,13 @@ export default function FicheEleve({ eleveId, token, role }) {
           <thead><tr><th>Trimestre</th><th>Moyenne</th><th>Rang</th><th></th></tr></thead>
           <tbody>
             {bulletins.length === 0 ? (
-              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucun bulletin genere.</td></tr>
+              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucun bulletin généré.</td></tr>
             ) : bulletins.map(function (b) {
               return (
                 <tr key={b.id}>
                   <td>Trim. {b.trimestre}</td>
-                  <td style={{ fontWeight: 600 }}>{b.moyenne_generale}/20</td>
-                  <td>{b.rang ? b.rang + " / " + b.effectif_classe : "-"}</td>
+                  <td style={{ fontWeight: 600 }}>{formaterNote(b.moyenne_generale)}</td>
+                  <td>{b.rang ? (b.rang === 1 ? "1er" : b.rang + "e") + " / " + b.effectif_classe : "-"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {b.fichier_pdf ? (
                       <>
@@ -330,10 +352,10 @@ export default function FicheEleve({ eleveId, token, role }) {
                 <select id="obs-type" value={typeObs} onChange={function (e) { setTypeObs(e.target.value); }} style={{ width: "100%", padding: "0.6rem", border: "1px solid var(--line)", borderRadius: "6px" }}>
                   <option value="positive">Positive</option>
                   <option value="neutre">Neutre</option>
-                  <option value="negative">Negative</option>
+                  <option value="negative">Négative</option>
                 </select>
               </div>
-              <div className="mag-field" style={{ justifyContent: "flex-end" }}>
+              <div className="mag-field" style={{ display: "flex", alignItems: "center" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 400 }}>
                   <input type="checkbox" checked={visibleParent} onChange={function (e) { setVisibleParent(e.target.checked); }} />
                   Visible par le parent
@@ -356,7 +378,7 @@ export default function FicheEleve({ eleveId, token, role }) {
           <thead><tr><th>Date</th><th>Type</th><th>Contenu</th><th>Enseignant</th></tr></thead>
           <tbody>
             {observations.length === 0 ? (
-              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune observation enregistree.</td></tr>
+              <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--ink-600)", padding: "1.5rem" }}>Aucune observation enregistrée.</td></tr>
             ) : observations.map(function (o) {
               return (
                 <tr key={o.id}>

@@ -10,7 +10,7 @@
 {% endif %}
 
 <div class="mag-panneau-form" style="margin-bottom:1.8rem;max-width:680px;">
-    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Creer une nouvelle classe</div>
+    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Créer une nouvelle classe</div>
     <form method="post">
         {% csrf_token %}
         <div class="mag-grid-4">
@@ -23,11 +23,11 @@
                 {{ formulaire.niveau }}
             </div>
             <div class="mag-field" style="margin-bottom:0;">
-                <label>Annee scolaire</label>
+                <label>Année scolaire</label>
                 {{ formulaire.annee_scolaire }}
             </div>
             <div style="display:flex;align-items:flex-end;">
-                <button type="submit" class="mag-btn-primary">Creer</button>
+                <button type="submit" class="mag-btn-primary">Créer</button>
             </div>
         </div>
         {% if formulaire.errors %}
@@ -44,7 +44,7 @@
 <div class="mag-table-wrap">
 <table class="mag-table mag-table-pro">
     <thead>
-        <tr><th>Nom</th><th>Niveau</th><th>Annee scolaire</th><th style="text-align:center;">Eleves</th><th></th></tr>
+        <tr><th>Nom</th><th>Niveau</th><th>Année scolaire</th><th style="text-align:center;">Élèves</th><th></th></tr>
     </thead>
     <tbody>
         {% for classe in classes %}
@@ -62,7 +62,7 @@
             </td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);padding:2rem;">Aucune classe creee.</td></tr>
+        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);padding:2rem;">Aucune classe créée.</td></tr>
         {% endfor %}
     </tbody>
 </table>

@@ -8,6 +8,10 @@ echo.
 echo [1/4] Positionnement dans le dossier du projet...
 cd /d "%~dp0"
 
+REM Demonstration LOCALE uniquement : paiements simules et donnees fictives.
+set DJANGO_DEBUG=True
+set PAIEMENT_MODE_DEMO=True
+
 echo [2/4] Application des migrations et initialisation de demonstration...
 venv\Scripts\python.exe gestion_scolaire\manage.py migrate --noinput
 venv\Scripts\python.exe gestion_scolaire\manage.py initialiser_systeme --avec-demo

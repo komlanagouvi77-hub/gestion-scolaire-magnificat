@@ -463,7 +463,7 @@ export default function GestionAbsences({ token, role }) {
   const chargerAbsences = function () {
     if (!filtresComplets) { setAbsencesExistantes([]); setSaisie({}); return; }
     setChargementAbsences(true);
-    lister("absences", token)
+    lister("absences", token, { classe: classeId })
       .then(function (toutes) {
         const liste = Array.isArray(toutes) ? toutes : (toutes.results || []);
         setToutesLesAbsences(liste);
@@ -537,7 +537,7 @@ export default function GestionAbsences({ token, role }) {
           compteur += 1;
         }
       }
-      setMessage({ type: "succes", texte: "Présences enregistrées (" + compteur + " changement(s))." });
+      setMessage({ type: "succes", texte: compteur === 0 ? "Présences enregistrées, aucun changement." : "Présences enregistrées (" + compteur + (compteur > 1 ? " changements)." : " changement).") });
       chargerAbsences();
     } catch (err) {
       setMessage({ type: "erreur", texte: err.message });
@@ -736,7 +736,7 @@ export default function GestionAbsences({ token, role }) {
                       {nbAbsents}
                     </div>
                     <div style={{ fontSize: "0.78rem", color: "#64748B", marginTop: "0.4rem" }}>
-                      {nbAbsents === 0 ? "Aucun absent signalé" : `${nbJustifiees} justifiée(s) • ${nbAbsents - nbJustifiees} non justifiée(s)`}
+                      {nbAbsents === 0 ? "Aucun absent signalé" : `Justifiées : ${nbJustifiees} • Non justifiées : ${nbAbsents - nbJustifiees}`}
                     </div>
                   </div>
                 </>
@@ -957,6 +957,7 @@ export default function GestionAbsences({ token, role }) {
                               disabled={!estAbsent}
                               value={(etat && etat.motif) || ""}
                               onChange={function (e) { modifierChamp(eleve.id, "motif", e.target.value); }}
+                              aria-label={"Motif : " + eleve.nom + " " + eleve.prenom}
                               placeholder={estAbsent ? "Ex: Maladie, Consultation médicale, Urgence familiale" : ""}
                               style={{
                                 width: "100%",

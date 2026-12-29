@@ -19,7 +19,7 @@
         {% csrf_token %}
         <div class="mag-grid-2" style="margin-bottom:1rem;">
             <div>
-                <label style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.3rem;">A propos de l'eleve</label>
+                <label style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.3rem;">À propos de l'élève</label>
                 <select name="eleve" style="width:100%;padding:0.5rem;border:1px solid var(--line);">
                     {% for eleve in eleves %}
                     <option value="{{ eleve.id }}">{{ eleve.nom }} {{ eleve.prenom }}</option>
@@ -42,25 +42,25 @@
 
 <div class="mag-grid-2">
     <div class="mag-card">
-        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Messages recus</div>
+        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Messages reçus</div>
         {% for msg in messages_recus %}
         <div style="border-bottom:1px solid var(--line);padding:0.6rem 0;">
             <div style="font-size:0.8rem;color:var(--ink-600);">{{ msg.expediteur.get_full_name|default:msg.expediteur.username }} — {{ msg.eleve }} — {{ msg.date_envoi|date:"d/m/Y H:i" }}</div>
             <div>{{ msg.contenu }}</div>
         </div>
         {% empty %}
-        <p style="color:var(--ink-600);">Aucun message recu.</p>
+        <p style="color:var(--ink-600);">Aucun message reçu.</p>
         {% endfor %}
     </div>
     <div class="mag-card">
-        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Messages envoyes</div>
+        <div class="mag-stat-label" style="margin-bottom:0.9rem;">Messages envoyés</div>
         {% for msg in messages_envoyes %}
         <div style="border-bottom:1px solid var(--line);padding:0.6rem 0;">
             <div style="font-size:0.8rem;color:var(--ink-600);">A {{ msg.destinataire.get_full_name|default:msg.destinataire.username }} — {{ msg.eleve }} — {{ msg.date_envoi|date:"d/m/Y H:i" }}</div>
             <div>{{ msg.contenu }}</div>
         </div>
         {% empty %}
-        <p style="color:var(--ink-600);">Aucun message envoye.</p>
+        <p style="color:var(--ink-600);">Aucun message envoyé.</p>
         {% endfor %}
     </div>
 </div>

@@ -2,7 +2,9 @@
 // Modal interactif de paiement Mobile Money pour le Togo :
 // - Togocom T-Money (*145#)
 // - Moov Africa Flooz (*155#)
-// Concu pour une presentation ultra professionnelle lors de la soutenance ESGIS.
+// Le code secret Mobile Money n'est JAMAIS demande ici : le parent le saisit
+// uniquement sur son telephone. Le serveur verifie ensuite le paiement aupres
+// de l'operateur avant d'emettre un recu.
 import { useState, useEffect } from "react";
 import { initierMobileMoney, validerMobileMoney, telechargerRecuPaiementPdf } from "../api.js";
 import { traduireTexte, localeActive } from "../localisation.js";
@@ -19,7 +21,6 @@ const OPERATEURS = [
     bg: "#FFF3E0",
     bordure: "#FFB74D",
     prefixe: "90, 91, 92, 93, 70",
-    defautTel: "90 12 34 56",
   },
   {
     id: "flooz",
@@ -29,7 +30,6 @@ const OPERATEURS = [
     bg: "#E3F2FD",
     bordure: "#64B5F6",
     prefixe: "96, 97, 98, 99",
-    defautTel: "96 98 76 54",
   },
 ];
 
@@ -44,13 +44,12 @@ export default function ModalPaiementMobileMoney({
   const [tranche, setTranche] = useState("1");
   const [montant, setMontant] = useState("25000");
   const [operateur, setOperateur] = useState("tmoney");
-  const [telephone, setTelephone] = useState("90 12 34 56");
-  const [codePin, setCodePin] = useState("1234");
-  
+  const [telephone, setTelephone] = useState("");
+
   // etapes : "formulaire", "attente_ussd", "traitement", "succes"
   const [etape, setEtape] = useState("formulaire");
   const [chargement, setChargement] = useState(false);
-  const [messageTraitement, setMessageTraitement] = useState("");
+  const [messageAttente, setMessageAttente] = useState("");
   const [erreur, setErreur] = useState(null);
   const [infoTransaction, setInfoTransaction] = useState(null);
   const [paiementValide, setPaiementValide] = useState(null);
@@ -58,9 +57,6 @@ export default function ModalPaiementMobileMoney({
 
   const changerOperateur = function (opId) {
     setOperateur(opId);
-    if (!telephone || telephone === "90 12 34 56" || telephone === "96 98 76 54") {
-      setTelephone(opId === "tmoney" ? "90 12 34 56" : "96 98 76 54");
-    }
   };
 
   useEffect(function () {
@@ -79,12 +75,12 @@ export default function ModalPaiementMobileMoney({
     e.preventDefault();
     setErreur(null);
     if (!eleveId) {
-      setErreur("Veuillez selectionner un eleve.");
+      setErreur("Veuillez sélectionner un élève.");
       return;
     }
     const cleanTel = telephone.replace(/\D/g, "");
     if (cleanTel.length < 8) {
-      setErreur("Veuillez renseigner un numero togolais valide (8 chiffres).");
+      setErreur("Veuillez renseigner un numéro togolais valide (8 chiffres).");
       return;
     }
 
@@ -98,6 +94,7 @@ export default function ModalPaiementMobileMoney({
         telephone: cleanTel,
       });
       setInfoTransaction(res);
+      setMessageAttente("");
       setEtape("attente_ussd");
     } catch (err) {
       setErreur(err.message || "Erreur lors de l'initiation du paiement.");
@@ -111,24 +108,22 @@ export default function ModalPaiementMobileMoney({
     setEtape("traitement");
     setErreur(null);
 
-    setMessageTraitement("1/3 — Verification du code PIN aupres de l'operateur...");
-    await new Promise(function (r) { setTimeout(r, 700); });
-
-    setMessageTraitement("2/3 — Rapprochement de caisse bancaire (FedaPay)...");
-    await new Promise(function (r) { setTimeout(r, 700); });
-
-    setMessageTraitement("3/3 — Generation de la quittance et du recu certifie...");
+    setMessageAttente("");
 
     try {
       const res = await validerMobileMoney(token, {
         reference: infoTransaction.reference,
-        code_pin: codePin || "1234",
       });
+      if (!res.succes) {
+        setMessageAttente(res.message);
+        setEtape("attente_ussd");
+        return;
+      }
       setPaiementValide(res);
       setEtape("succes");
       if (onSucces) onSucces(res);
     } catch (err) {
-      setErreur(err.message || "Echec de validation de la transaction.");
+      setErreur(err.message || "Échec de la validation de la transaction.");
       setEtape("attente_ussd");
     }
   };
@@ -140,20 +135,20 @@ export default function ModalPaiementMobileMoney({
       const nomFichier = "recu_officiel_" + (paiementValide.eleve_nom || "eleve").replace(/\s+/g, "_") + ".pdf";
       await telechargerRecuPaiementPdf(paiementValide.paiement_id, token, nomFichier);
     } catch (err) {
-      alert("Erreur lors du telechargement du recu : " + (err.message || ""));
+      setErreur("Impossible de télécharger le reçu : " + (err.message || "réessayez plus tard."));
     } finally {
       setEnCoursPdf(false);
     }
   };
 
   const eleveSelectionne = eleves.find(function (el) { return String(el.id) === String(eleveId); });
-  const nomEleve = eleveSelectionne ? (eleveSelectionne.prenom + " " + eleveSelectionne.nom) : "Eleve";
+  const nomEleve = eleveSelectionne ? (eleveSelectionne.prenom + " " + eleveSelectionne.nom) : "Élève";
 
   return (
-    <div className="react-modal-fond" onClick={onFermer} role="dialog" aria-modal="true">
+    <div className="react-modal-overlay" onClick={etape === "traitement" ? undefined : onFermer} role="dialog" aria-modal="true">
       <div
-        className="react-modal-boite"
-        style={{ maxWidth: "580px", width: "95%", borderRadius: "14px", overflow: "hidden", boxShadow: "0 20px 40px rgba(0,0,0,0.25)" }}
+        className="react-modal-carte"
+        style={{ maxWidth: "580px", width: "95%", borderRadius: "14px", boxShadow: "0 20px 40px rgba(0,0,0,0.25)" }}
         onClick={function (e) { e.stopPropagation(); }}
       >
         {/* Bandeau d'en-tete */}
@@ -165,7 +160,7 @@ export default function ModalPaiementMobileMoney({
               </div>
               <div>
                 <h3 style={{ margin: 0, fontSize: "1.25rem", fontWeight: "700" }}>Paiement Mobile Money</h3>
-                <p style={{ margin: 0, fontSize: "0.82rem", opacity: 0.9 }}>Passerelle securisee — Complexe Scolaire Magnificat</p>
+                <p style={{ margin: 0, fontSize: "0.82rem", opacity: 0.9 }}>Complexe Scolaire Magnificat</p>
               </div>
             </div>
             {etape !== "traitement" ? (
@@ -183,21 +178,30 @@ export default function ModalPaiementMobileMoney({
 
         <div style={{ padding: "1.5rem" }}>
           {erreur ? <Alerte type="erreur">{erreur}</Alerte> : null}
+          {infoTransaction && infoTransaction.mode_demo && etape !== "formulaire" ? (
+            <div role="status" style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FCD34D", borderRadius: "8px", padding: "0.7rem 0.9rem", marginBottom: "1rem", fontSize: "0.85rem", fontWeight: 600 }}>
+              Mode démonstration : ce paiement est simulé, aucun argent n'est débité.
+            </div>
+          ) : null}
 
           {/* ETAPE 1 : FORMULAIRE DE SAISIE */}
           {etape === "formulaire" ? (
             <form onSubmit={soumettreInitiation}>
               <div style={{ marginBottom: "1.2rem" }}>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-                  1. Choisissez l'operateur de paiement
+                  1. Choisissez l'opérateur de paiement
                 </label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.9rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "0.8rem" }}>
                   {OPERATEURS.map(function (op) {
                     const estActif = operateur === op.id;
                     return (
                       <div
                         key={op.id}
+                        role="radio"
+                        aria-checked={estActif}
+                        tabIndex={0}
                         onClick={function () { changerOperateur(op.id); }}
+                        onKeyDown={function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); changerOperateur(op.id); } }}
                         style={{
                           border: "2px solid " + (estActif ? op.couleur : "var(--line, #e2e8f0)"),
                           background: estActif ? op.bg : "var(--bg-card, #fff)",
@@ -246,7 +250,7 @@ export default function ModalPaiementMobileMoney({
                         </div>
 
                         <div style={{ fontSize: "0.78rem", color: "var(--ink-700, #334155)", fontWeight: 700 }}>{op.reseau}</div>
-                        <div style={{ fontSize: "0.7rem", color: "var(--ink-500, #94a3b8)", marginTop: "0.2rem" }}>Prefixes : {op.prefixe}</div>
+                        <div style={{ fontSize: "0.7rem", color: "var(--ink-500, #94a3b8)", marginTop: "0.2rem" }}>Préfixes : {op.prefixe}</div>
                       </div>
                     );
                   })}
@@ -256,7 +260,7 @@ export default function ModalPaiementMobileMoney({
               {/* Choix Eleve */}
               {eleves.length > 1 ? (
                 <div className="mag-field" style={{ marginBottom: "1rem" }}>
-                  <label htmlFor="mm-eleve">2. Eleve concerne</label>
+                  <label htmlFor="mm-eleve">2. Élève concerné</label>
                   <select
                     id="mm-eleve"
                     value={eleveId}
@@ -274,25 +278,25 @@ export default function ModalPaiementMobileMoney({
               {/* Tranche & Montant */}
               <div className="mag-grid-2" style={{ marginBottom: "1rem" }}>
                 <div className="mag-field">
-                  <label htmlFor="mm-tranche">Tranche de scolarite</label>
+                  <label htmlFor="mm-tranche">Tranche de scolarité</label>
                   <select
                     id="mm-tranche"
                     value={tranche}
                     onChange={function (e) { setTranche(e.target.value); }}
                     style={{ width: "100%", padding: "0.6rem", border: "1px solid var(--line)", borderRadius: "6px" }}
                   >
-                    <option value="1">1ere tranche</option>
-                    <option value="2">2eme tranche</option>
-                    <option value="3">3eme tranche</option>
+                    <option value="1">1re tranche</option>
+                    <option value="2">2e tranche</option>
+                    <option value="3">3e tranche</option>
                   </select>
                 </div>
                 <div className="mag-field">
-                  <label htmlFor="mm-montant">Montant a verser (FCFA)</label>
+                  <label htmlFor="mm-montant">Montant à verser (FCFA)</label>
                   <input
                     id="mm-montant"
                     type="number"
                     min="100"
-                    step="500"
+                    step="1"
                     value={montant}
                     onChange={function (e) { setMontant(e.target.value); }}
                     style={{ width: "100%", padding: "0.6rem", border: "1px solid var(--line)", borderRadius: "6px", fontWeight: 700, fontSize: "1rem" }}
@@ -303,7 +307,7 @@ export default function ModalPaiementMobileMoney({
 
               {/* Numero de telephone */}
               <div className="mag-field" style={{ marginBottom: "1.4rem" }}>
-                <label htmlFor="mm-tel">Numero de debit {operateur === "tmoney" ? "T-Money (Togocom)" : "Flooz (Moov Africa)"}</label>
+                <label htmlFor="mm-tel">Numéro à débiter {operateur === "tmoney" ? "T-Money (Togocom)" : "Flooz (Moov Africa)"}</label>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <span style={{ padding: "0.6rem 0.8rem", background: "#f1f5f9", border: "1px solid var(--line)", borderRight: "none", borderRadius: "6px 0 0 6px", fontWeight: 700, fontSize: "0.9rem", color: "#334155" }}>
                     +228
@@ -311,7 +315,7 @@ export default function ModalPaiementMobileMoney({
                   <input
                     id="mm-tel"
                     type="tel"
-                    placeholder="Ex: 90 12 34 56"
+                    placeholder={operateur === "tmoney" ? "Ex : 90 12 34 56" : "Ex : 96 98 76 54"}
                     value={telephone}
                     onChange={function (e) { setTelephone(e.target.value); }}
                     style={{ width: "100%", padding: "0.6rem", border: "1px solid var(--line)", borderRadius: "0 6px 6px 0", fontWeight: 600 }}
@@ -319,7 +323,7 @@ export default function ModalPaiementMobileMoney({
                   />
                 </div>
                 <small style={{ color: "var(--ink-500)", fontSize: "0.75rem", display: "block", marginTop: "0.3rem" }}>
-                  Le compte sera debite via notification push USSD automatique.
+                  Vous confirmerez le paiement sur votre téléphone. Ne communiquez jamais votre code secret.
                 </small>
               </div>
 
@@ -344,12 +348,12 @@ export default function ModalPaiementMobileMoney({
             </form>
           ) : null}
 
-          {/* ETAPE 2 : ATTENTE VALIDATION USSD PUSH (SMARTPHONE MOCKUP) */}
+          {/* ETAPE 2 : ATTENTE DE LA CONFIRMATION SUR LE TELEPHONE */}
           {etape === "attente_ussd" && infoTransaction ? (
             <div>
               <div style={{ textAlign: "center", marginBottom: "1rem" }}>
                 <span className="mag-badge" style={{ background: "#FEF3C7", color: "#92400E", fontWeight: 700, padding: "0.3rem 0.8rem", fontSize: "0.82rem" }}>
-                  Notification USSD transmise au réseau
+                  Demande de paiement envoyée
                 </span>
               </div>
 
@@ -378,34 +382,21 @@ export default function ModalPaiementMobileMoney({
                     <Bell size={14} /> Demande de paiement
                   </div>
                   <div>Marchand : <strong>Complexe Scolaire Magnificat</strong></div>
-                  <div>Eleve : {nomEleve} (Tranche {tranche})</div>
+                  <div>Élève : {nomEleve} (Tranche {tranche})</div>
                   <div>Montant : <strong style={{ fontSize: "1.1rem", color: "#4ADE80" }}>{Number(montant).toLocaleString(localeActive())} FCFA</strong></div>
                   <div>Ref : <code style={{ color: "#CBD5E1" }}>{infoTransaction.reference}</code></div>
                 </div>
 
-                <div style={{ background: "#1E293B", borderRadius: "8px", padding: "0.8rem", marginBottom: "1rem" }}>
-                  <label htmlFor="ussd-pin" style={{ display: "block", fontSize: "0.78rem", color: "#94A3B8", marginBottom: "0.3rem" }}>
-                    Entrez votre code secret Mobile Money pour autoriser :
-                  </label>
-                  <input
-                    id="ussd-pin"
-                    type="password"
-                    maxLength="6"
-                    value={codePin}
-                    onChange={function (e) { setCodePin(e.target.value); }}
-                    style={{
-                      width: "100%",
-                      padding: "0.6rem",
-                      background: "#0F172A",
-                      border: "1px solid #475569",
-                      borderRadius: "6px",
-                      color: "#fff",
-                      fontSize: "1.2rem",
-                      letterSpacing: "4px",
-                      textAlign: "center",
-                    }}
-                    placeholder="••••"
-                  />
+                <div style={{ background: "#1E293B", borderRadius: "8px", padding: "0.8rem", marginBottom: "1rem", fontSize: "0.85rem", color: "#CBD5E1" }}>
+                  {infoTransaction.mode_demo ? (
+                    <span>En situation réelle, le parent saisit ici son code secret sur son propre téléphone.</span>
+                  ) : infoTransaction.fedapay_url ? (
+                    <a href={infoTransaction.fedapay_url} target="_blank" rel="noopener noreferrer" style={{ color: "#93C5FD", fontWeight: 700 }}>
+                      Ouvrir la page de paiement sécurisée
+                    </a>
+                  ) : (
+                    <span>Saisissez votre code secret sur votre téléphone uniquement, puis revenez ici.</span>
+                  )}
                 </div>
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "0.6rem" }}>
@@ -430,14 +421,16 @@ export default function ModalPaiementMobileMoney({
                       cursor: "pointer",
                     }}
                   >
-                    Autoriser le débit
+                    {infoTransaction.mode_demo ? "Simuler la confirmation" : "J'ai confirmé, vérifier"}
                   </button>
                 </div>
               </div>
 
-              <div style={{ textAlign: "center", fontSize: "0.78rem", color: "var(--ink-500)" }}>
-                Simulation certifiee pour soutenance ESGIS (interconnexion FedaPay / Sandbox active).
-              </div>
+              {messageAttente ? (
+                <div role="status" style={{ textAlign: "center", fontSize: "0.85rem", color: "#92400E", fontWeight: 600 }}>
+                  {messageAttente}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -448,11 +441,8 @@ export default function ModalPaiementMobileMoney({
                 <span className="react-spinner" style={{ width: "42px", height: "42px", borderWidth: "3px" }}></span>
               </div>
               <h4 style={{ margin: "0 0 0.5rem 0", fontSize: "1.15rem", fontWeight: 700 }}>
-                Transaction en cours d'approbation...
+                Vérification du paiement auprès de l'opérateur...
               </h4>
-              <p style={{ color: "#E65100", fontWeight: 600, fontSize: "0.9rem" }}>
-                {messageTraitement}
-              </p>
             </div>
           ) : null}
 
@@ -477,10 +467,10 @@ export default function ModalPaiementMobileMoney({
                 <Check size={40} strokeWidth={2.5} />
               </div>
               <h4 style={{ margin: "0 0 0.4rem 0", fontSize: "1.3rem", color: "#166534", fontWeight: 800 }}>
-                Paiement valide avec succes !
+                Paiement validé avec succès !
               </h4>
               <p style={{ color: "var(--ink-700)", fontSize: "0.88rem", margin: "0 0 1.2rem 0" }}>
-                Les fonds ont ete credites dans la caisse de l'etablissement et le solde de l'eleve est a jour.
+                Le paiement est enregistré et le solde de l'élève est à jour.
               </p>
 
               <div
@@ -496,10 +486,10 @@ export default function ModalPaiementMobileMoney({
                   lineHeight: "1.6",
                 }}
               >
-                <div><strong>Eleve :</strong> {paiementValide.eleve_nom}</div>
-                <div><strong>Montant regle :</strong> <span style={{ color: "#15803D", fontWeight: 700 }}>{Number(paiementValide.montant).toLocaleString(localeActive())} FCFA</span></div>
-                <div><strong>Tranche :</strong> {paiementValide.tranche}e tranche de scolarite</div>
-                <div><strong>Reference transaction :</strong> <code style={{ background: "#DCFCE7", padding: "0.1rem 0.3rem", borderRadius: "4px" }}>{paiementValide.reference}</code></div>
+                <div><strong>Élève :</strong> {paiementValide.eleve_nom}</div>
+                <div><strong>Montant réglé :</strong> <span style={{ color: "#15803D", fontWeight: 700 }}>{Number(paiementValide.montant).toLocaleString(localeActive())} FCFA</span></div>
+                <div><strong>Tranche :</strong> {Number(paiementValide.tranche) === 1 ? "1re" : paiementValide.tranche + "e"} tranche de scolarité</div>
+                <div><strong>Référence :</strong> <code style={{ background: "#DCFCE7", padding: "0.1rem 0.3rem", borderRadius: "4px" }}>{paiementValide.reference}</code></div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.4rem" }}>
                   <strong>Mode :</strong>
                   {operateur === "tmoney" ? <LogoTMoney taille={24} /> : <LogoFlooz taille={24} />}

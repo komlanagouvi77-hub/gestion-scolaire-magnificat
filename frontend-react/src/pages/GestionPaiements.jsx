@@ -11,6 +11,7 @@ import {
   obtenirRecuPaiementPdfBlob,
 } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
+import NomEleve from "../components/NomEleve.jsx";
 import Spinner from "../components/Spinner.jsx";
 import ConfirmModal from "../components/ConfirmModal.jsx";
 import useConfirmation from "../hooks/useConfirmation.js";
@@ -47,7 +48,7 @@ const CHAMPS_VIDES = {
   montant: "",
   modePaiement: "especes",
   reference: "",
-  anneeScolaire: "2026-2027",
+  anneeScolaire: "",
 };
 
 function formaterDateFr(dateStr) {
@@ -91,7 +92,7 @@ function formaterTranche(t) {
   return num + "e tranche";
 }
 
-export default function GestionPaiements({ token, role }) {
+export default function GestionPaiements({ token, role, anneeActive }) {
   const estAdmin = role === "administrateur";
   const confirmation = useConfirmation();
   const [paiements, setPaiements] = useState([]);
@@ -106,7 +107,11 @@ export default function GestionPaiements({ token, role }) {
   const [modalMobileMoney, setModalMobileMoney] = useState(false);
   const [modalPdf, setModalPdf] = useState({ ouvert: false, blob: null, nomFichier: "", titreDoc: "" });
 
-  const [champs, setChamps] = useState(CHAMPS_VIDES);
+  const champsVides = Object.assign({}, CHAMPS_VIDES, { anneeScolaire: anneeActive || "" });
+  const [champs, setChamps] = useState(champsVides);
+  useEffect(function () {
+    if (anneeActive) setChamps(function (c) { return c.anneeScolaire ? c : Object.assign({}, c, { anneeScolaire: anneeActive }); });
+  }, [anneeActive]);
   const [recherche, setRecherche] = useState("");
   const [filtreMode, setFiltreMode] = useState("tous");
 
@@ -147,7 +152,7 @@ export default function GestionPaiements({ token, role }) {
 
   const viderFormulaire = function () {
     setIdEnEdition(null);
-    setChamps(CHAMPS_VIDES);
+    setChamps(champsVides);
   };
 
   const commencerEdition = function (p) {
@@ -155,10 +160,10 @@ export default function GestionPaiements({ token, role }) {
     setChamps({
       eleveId: String(p.eleve),
       tranche: String(p.tranche || "1"),
-      montant: String(p.montant),
+      montant: String(p.montant).replace(/[.,]00$/, ""),
       modePaiement: p.mode_paiement || "especes",
       reference: p.reference || "",
-      anneeScolaire: p.annee_scolaire || "2026-2027",
+      anneeScolaire: p.annee_scolaire || anneeActive || "",
     });
     setMessage(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -456,9 +461,9 @@ export default function GestionPaiements({ token, role }) {
                     fontSize: "0.85rem",
                   }}
                 >
-                  <option value="1">1ère tranche</option>
-                  <option value="2">2ème tranche</option>
-                  <option value="3">3ème tranche</option>
+                  <option value="1">1re tranche</option>
+                  <option value="2">2e tranche</option>
+                  <option value="3">3e tranche</option>
                 </select>
               </div>
 
@@ -665,7 +670,7 @@ export default function GestionPaiements({ token, role }) {
         }}
       >
         <div className="mag-stat-label" style={{ fontSize: "1rem", fontWeight: 700, color: "#0F172A" }}>
-          {role === "parent" ? "Quittances et reçus de paiement de mon enfant" : "Historique des paiements"}
+          {role === "parent" ? "Reçus de paiement" : "Historique des paiements"}
         </div>
         <span className="mag-compteur-pill">{paiementsFiltres.length}</span>
       </div>
@@ -687,6 +692,7 @@ export default function GestionPaiements({ token, role }) {
             onChange={function (e) {
               setRecherche(e.target.value);
             }}
+            aria-label="Rechercher un paiement"
             placeholder="Rechercher un élève ou un n° de reçu..."
             style={{
               width: "100%",
@@ -706,6 +712,7 @@ export default function GestionPaiements({ token, role }) {
 
         <div style={{ minWidth: "200px" }}>
           <select
+            aria-label="Filtrer par mode de paiement"
             value={filtreMode}
             onChange={function (e) {
               setFiltreMode(e.target.value);
@@ -732,22 +739,21 @@ export default function GestionPaiements({ token, role }) {
       {statut === "refuse" ? <Alerte type="erreur">Impossible de charger les paiements.</Alerte> : null}
       {statut === "ok" ? (
         <div className="mag-table-wrap react-fade-in" style={{ overflowX: "auto" }}>
-          <table className="mag-table mag-table-pro">
+          <table className="mag-table mag-table-pro mag-table-dense">
             <thead>
               <tr>
                 <th>Élève</th>
                 <th>Tranche</th>
                 <th style={{ whiteSpace: "nowrap" }}>Montant</th>
-                <th style={{ whiteSpace: "nowrap" }}>Mode</th>
+                <th style={{ whiteSpace: "nowrap" }}>Mode et référence</th>
                 <th style={{ whiteSpace: "nowrap" }}>Date</th>
-                <th style={{ whiteSpace: "nowrap" }}>Référence</th>
                 <th style={{ textAlign: "right", whiteSpace: "nowrap" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {!Array.isArray(paiementsFiltres) || paiementsFiltres.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: "center", color: "var(--ink-600)", padding: "2rem" }}>
+                  <td colSpan={6} style={{ textAlign: "center", color: "var(--ink-600)", padding: "2rem" }}>
                     {recherche.trim() || filtreMode !== "tous"
                       ? "Aucun paiement ne correspond à vos critères de recherche."
                       : role === "parent"
@@ -767,7 +773,7 @@ export default function GestionPaiements({ token, role }) {
 
                   return (
                     <tr key={p.id}>
-                      <td style={{ fontWeight: 600, color: "#0F172A" }}>{p.eleve_nom || p.eleve}</td>
+                      <td style={{ fontWeight: 600, color: "#0F172A" }}><NomEleve texte={p.eleve_nom || p.eleve} /></td>
                       <td style={{ whiteSpace: "nowrap", color: "#475569" }}>{formaterTranche(p.tranche)}</td>
                       <td style={{ whiteSpace: "nowrap", fontWeight: 700, color: "#0F172A" }}>
                         {formaterMontant(p.montant)}
@@ -785,18 +791,11 @@ export default function GestionPaiements({ token, role }) {
                         >
                           {modeTexte}
                         </span>
+                        {p.reference ? (
+                          <div style={{ fontSize: "0.76rem", color: "#475569", marginTop: "0.25rem" }}>{p.reference}</div>
+                        ) : null}
                       </td>
                       <td style={{ whiteSpace: "nowrap", color: "#475569" }}>{formaterDateFr(p.date_paiement)}</td>
-                      <td
-                        style={{
-                          whiteSpace: "nowrap",
-                          fontFamily: "monospace",
-                          fontSize: "0.85rem",
-                          color: "#334155",
-                        }}
-                      >
-                        {p.reference || "-"}
-                      </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         <button
                           type="button"
@@ -832,7 +831,7 @@ export default function GestionPaiements({ token, role }) {
                             telechargerDirectPdf(p);
                           }}
                           disabled={enCoursPdfId === p.id}
-                          title="Télécharger le reçu officiel PDF certifié ReportLab"
+                          title="Télécharger le reçu officiel (PDF)"
                         >
                           <Download size={14} /> {enCoursPdfId === p.id ? "PDF..." : "PDF"}
                         </button>
@@ -884,8 +883,8 @@ export default function GestionPaiements({ token, role }) {
             setModalMobileMoney(false);
           }}
           onSucces={function () {
+            // La fenetre reste ouverte : elle affiche la confirmation et le recu.
             chargerTout();
-            setModalMobileMoney(false);
           }}
         />
       ) : null}
@@ -907,6 +906,7 @@ export default function GestionPaiements({ token, role }) {
           setModalPdf({ ouvert: false, blob: null, nomFichier: "", titreDoc: "" });
         }}
         blob={modalPdf.blob}
+        mention="Reçu officiel délivré par l'établissement"
         nomFichier={modalPdf.nomFichier}
         titreDoc={modalPdf.titreDoc}
       />

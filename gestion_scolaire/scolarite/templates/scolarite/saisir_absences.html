@@ -1,54 +1,56 @@
 {% extends "base.html" %}
-{% block titre %}Bulletins{% endblock %}
+{% block titre %}Saisir les absences{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Registre</span> Bulletins scolaires</div>
+<div class="mag-page-title"><span class="eyebrow">Enseignant</span> Saisir les absences</div>
 
-{% if messages %}
-  {% for message in messages %}
-    <div style="padding:0.7rem 0.9rem;margin-bottom:1rem;font-size:0.88rem;
-        {% if message.tags == 'error' %}background:#F5EBD1;border:1px solid var(--red-600);color:var(--red-600);
-        {% else %}background:#E7F1EB;border:1px solid var(--green-600);color:var(--green-600);{% endif %}">
-        {{ message }}
-    </div>
-  {% endfor %}
-{% endif %}
+{% for message in messages %}
+<div role="status" style="padding:0.7rem 0.9rem;margin-bottom:1rem;border-radius:6px;background:#E7F1EB;border:1px solid var(--green-600);color:var(--green-600);">{{ message }}</div>
+{% endfor %}
 
-<div class="mag-table-wrap">
-<table class="mag-table">
-    <thead>
-        <tr>
-            <th>Eleve</th>
-            <th>Classe</th>
-            {% for valeur, libelle in trimestres %}
-            <th style="text-align:center;">{{ libelle }}</th>
-            {% endfor %}
-        </tr>
-    </thead>
-    <tbody>
-        {% for eleve in eleves %}
-        <tr>
-            <td>{{ eleve.nom }} {{ eleve.prenom }} <span style="font-family:'IBM Plex Mono',monospace;font-size:0.78rem;color:var(--ink-600);">({{ eleve.matricule }})</span></td>
-            <td>{{ eleve.classe|default:"-" }}</td>
-            {% for valeur, libelle in trimestres %}
-            <td style="text-align:center;">
-                {% for b in eleve.bulletins.all %}
-                    {% if b.trimestre == valeur %}
-                        <a href="{% url 'scolarite:telecharger_bulletin' b.id %}" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);display:inline-block;">Telecharger</a>
-                    {% endif %}
-                {% endfor %}
-                {% if est_administrateur %}
-                <form method="post" action="{% url 'scolarite:generer_bulletin' eleve.id valeur %}" style="display:inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-mag-outline" style="margin-top:0.3rem;display:block;margin-left:auto;margin-right:auto;">Generer</button>
-                </form>
-                {% endif %}
-            </td>
-            {% endfor %}
-        </tr>
-        {% empty %}
-        <tr><td colspan="5" style="text-align:center;color:var(--ink-600);">Aucun eleve.</td></tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="mag-card" style="margin-bottom:1.5rem;">
+    <form method="get">
+        <div class="mag-grid-2">
+            <div class="mag-field">
+                <label for="abs-classe">Classe</label>
+                <select name="classe" id="abs-classe" required>
+                    <option value="">--</option>
+                    {% for classe in classes %}
+                    <option value="{{ classe.id }}"{% if classe == classe_selectionnee %} selected{% endif %}>{{ classe }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mag-field">
+                <label for="abs-date">Date</label>
+                <input type="date" name="date" id="abs-date" value="{{ date_selectionnee|default:'' }}" required>
+            </div>
+        </div>
+        <button type="submit" class="mag-btn-primary" style="width:auto;padding:0.55rem 1.5rem;">Afficher les élèves</button>
+    </form>
 </div>
+
+{% if classe_selectionnee %}
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="classe" value="{{ classe_selectionnee.id }}">
+    <input type="hidden" name="date" value="{{ date_selectionnee }}">
+    <div class="mag-table-wrap">
+    <table class="mag-table">
+        <thead><tr><th>Élève</th><th style="text-align:center;">Absent</th><th style="text-align:center;">Justifiée</th><th>Motif</th></tr></thead>
+        <tbody>
+            {% for eleve, absence in eleves_avec_absence %}
+            <tr>
+                <td>{{ eleve.nom }} {{ eleve.prenom }}</td>
+                <td style="text-align:center;"><input type="checkbox" name="absent_{{ eleve.id }}" aria-label="{{ eleve.nom }} {{ eleve.prenom }} absent"{% if absence %} checked{% endif %}></td>
+                <td style="text-align:center;"><input type="checkbox" name="justifiee_{{ eleve.id }}" aria-label="Absence justifiée de {{ eleve.nom }} {{ eleve.prenom }}"{% if absence.justifiee %} checked{% endif %}></td>
+                <td><input type="text" name="motif_{{ eleve.id }}" value="{{ absence.motif|default:'' }}" aria-label="Motif pour {{ eleve.nom }} {{ eleve.prenom }}" style="width:100%;padding:0.45rem;border:1px solid var(--line);border-radius:6px;"></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" style="text-align:center;color:var(--ink-600);">Aucun élève dans cette classe.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <button type="submit" name="enregistrer" value="1" class="mag-btn-primary" style="width:auto;padding:0.6rem 1.8rem;margin-top:1rem;">Enregistrer les présences</button>
+</form>
+{% endif %}
 {% endblock %}

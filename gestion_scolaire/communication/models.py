@@ -28,9 +28,9 @@ class Evenement(models.Model):
     TYPE_VACANCES = "vacances"
     TYPE_EVENEMENT = "evenement"
     TYPE_CHOICES = [
-        (TYPE_JOUR_FERIE, "Jour ferie"),
+        (TYPE_JOUR_FERIE, "Jour férié"),
         (TYPE_VACANCES, "Vacances"),
-        (TYPE_EVENEMENT, "Evenement scolaire"),
+        (TYPE_EVENEMENT, "Événement scolaire"),
     ]
 
     titre = models.CharField(max_length=200)

@@ -15,6 +15,7 @@ export function CarteStat({ label, valeur, lien, onClick, sousTexte }) {
       onClick={estCliquable ? gererClic : undefined}
       role={estCliquable ? "button" : undefined}
       tabIndex={estCliquable ? 0 : undefined}
+      onKeyDown={estCliquable ? function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gererClic(); } } : undefined}
       style={{
         cursor: estCliquable ? "pointer" : "default",
         padding: "1rem 1.25rem",
@@ -41,7 +42,7 @@ export function CarteStat({ label, valeur, lien, onClick, sousTexte }) {
 
 export function Alerte({ type = "erreur", children }) {
   const classe = type === "succes" ? "react-alert-succes" : "react-alert-erreur";
-  return <div className={classe}>{typeof children === "string" ? traduireTexte(children) : children}</div>;
+  return <div className={classe} role={type === "succes" ? "status" : "alert"}>{typeof children === "string" ? traduireTexte(children) : children}</div>;
 }
 
 export function TableauGenerique({ colonnes, lignes, cleLigne = "id" }) {
@@ -94,7 +95,7 @@ export function GraphiqueBarres({ titre, donnees, hauteur = 200 }) {
         </div>
         {aDesDonnees ? (
           <span style={{ fontSize: "0.75rem", color: "#64748B" }}>
-            {donnees.length} classes
+            {donnees.length} classe{donnees.length > 1 ? "s" : ""}
           </span>
         ) : null}
       </div>
@@ -104,7 +105,7 @@ export function GraphiqueBarres({ titre, donnees, hauteur = 200 }) {
           Aucune donnée disponible.
         </div>
       ) : (
-        <div style={{ width: "100%", height: hauteur + "px", flex: 1, marginTop: "0.3rem" }}>
+        <div style={{ width: "100%", height: hauteur + "px", minHeight: hauteur + "px", flex: 1, marginTop: "0.3rem" }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={donnees} margin={{ top: 18, right: 10, left: -25, bottom: 0 }} barSize={30}>
               <CartesianGrid strokeDasharray="2 2" stroke="#F1F5F9" vertical={false} />

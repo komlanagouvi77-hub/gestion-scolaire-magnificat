@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block titre %}Situation financiere{% endblock %}
+{% block titre %}Situation financière{% endblock %}
 {% block contenu %}
-<div class="mag-page-title"><span class="eyebrow">Paiements</span> Situation financiere — {{ classe }}</div>
+<div class="mag-page-title"><span class="eyebrow">Paiements</span> Situation financière — {{ classe }}</div>
 
 {% if messages %}
   {% for message in messages %}
@@ -10,7 +10,7 @@
 {% endif %}
 
 <div class="mag-card" style="margin-bottom:1.5rem;">
-    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Montant du par tranche (pour toute la classe)</div>
+    <div class="mag-stat-label" style="margin-bottom:0.9rem;">Montant dû par tranche (pour toute la classe)</div>
     <form method="post" action="{% url 'paiements:definir_frais' classe.id %}">
         {% csrf_token %}
         <div class="mag-grid-4" style="align-items:end;">
@@ -29,7 +29,7 @@
 <table class="mag-table">
     <thead>
         <tr>
-            <th>Eleve</th>
+            <th>Élève</th>
             {% for valeur, libelle in tranche_choices %}
             <th style="text-align:center;">{{ libelle }}</th>
             {% endfor %}
@@ -41,20 +41,20 @@
             <td>{{ ligne.eleve.nom }} {{ ligne.eleve.prenom }} <span style="font-family:'IBM Plex Mono',monospace;font-size:0.78rem;color:var(--ink-600);">({{ ligne.eleve.matricule }})</span></td>
             {% for t in ligne.tranches %}
             <td style="text-align:center;font-size:0.85rem;">
-                <div>Du : {{ t.du }} FCFA</div>
-                <div>Paye : {{ t.paye }} FCFA</div>
+                <div>Dû : {{ t.du|floatformat:"0g" }} FCFA</div>
+                <div>Payé : {{ t.paye|floatformat:"0g" }} FCFA</div>
                 <div>
                     {% if t.reste > 0 %}
-                        <span style="color:var(--red-600);font-weight:600;">Reste : {{ t.reste }} FCFA</span>
+                        <span style="color:var(--red-600);font-weight:600;">Reste : {{ t.reste|floatformat:"0g" }} FCFA</span>
                     {% else %}
-                        <span style="color:var(--green-600);font-weight:600;">Solde</span>
+                        <span style="color:var(--green-600);font-weight:600;">Soldé</span>
                     {% endif %}
                 </div>
             </td>
             {% endfor %}
         </tr>
         {% empty %}
-        <tr><td colspan="4" style="text-align:center;color:var(--ink-600);">Aucun eleve dans cette classe.</td></tr>
+        <tr><td colspan="4" style="text-align:center;color:var(--ink-600);">Aucun élève dans cette classe.</td></tr>
         {% endfor %}
     </tbody>
 </table>

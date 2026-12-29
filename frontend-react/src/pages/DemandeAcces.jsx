@@ -2,6 +2,7 @@
 // Formulaire PUBLIC (aucune connexion requise) de demande d'acces
 // Enseignant / Parent avec validation ultra-professionnelle et confidentialite renforcee.
 // Le compte n'est cree qu'apres validation manuelle par l'administration.
+import LogoEcole from "../components/LogoEcole.jsx";
 import { useState, useEffect, useRef } from "react";
 import { soumettreDemandeAcces, obtenirIdentitePublique } from "../api.js";
 import { traduireTexte } from "../localisation.js";
@@ -686,11 +687,7 @@ export default function DemandeAcces({ langue, onChangerLangue }) {
           <div className="react-panneau-fond"></div>
           <div className="react-panneau-contenu">
             <div className="react-panneau-crest">
-              <img
-                src={identiteEcole.logo || (import.meta.env.BASE_URL + "logo-ecole-defaut.png")}
-                alt={nomEcoleAffiche}
-                style={{ width: "100%", height: "100%", objectFit: identiteEcole.logo ? "cover" : "contain", padding: identiteEcole.logo ? 0 : "6px" }}
-              />
+              <LogoEcole url={identiteEcole.logo} nom={nomEcoleAffiche} marge="6px" />
             </div>
             <h1>{langue === "en" ? "Request Submitted Successfully" : "Demande transmise avec succès"}</h1>
             <p className="react-panneau-tagline">{nomEcoleAffiche}</p>
@@ -740,11 +737,7 @@ export default function DemandeAcces({ langue, onChangerLangue }) {
         <div className="react-panneau-fond"></div>
         <div className="react-panneau-contenu">
           <div className="react-panneau-crest">
-            <img
-              src={identiteEcole.logo || (import.meta.env.BASE_URL + "logo-ecole-defaut.png")}
-              alt={nomEcoleAffiche}
-              style={{ width: "100%", height: "100%", objectFit: identiteEcole.logo ? "cover" : "contain", padding: identiteEcole.logo ? 0 : "6px" }}
-            />
+            <LogoEcole url={identiteEcole.logo} nom={nomEcoleAffiche} marge="6px" />
           </div>
           <h1>{nomEcoleAffiche}</h1>
           <p className="react-panneau-tagline">
@@ -770,7 +763,7 @@ export default function DemandeAcces({ langue, onChangerLangue }) {
               {langue === "en" ? "Personal data protection compliance" : "Conformité protection des données personnelles"}
             </li>
           </ul>
-          <div className="react-panneau-pied">Adidogome — Lome, Togo</div>
+          <div className="react-panneau-pied">Adidogomé — Lomé, Togo</div>
         </div>
       </div>
 

@@ -35,7 +35,7 @@ def appreciation_matiere(moy):
     if m >= Decimal("16"):
         return "Excellent travail"
     if m >= Decimal("14"):
-        return "Tres bien. Excellent travail"
+        return "Très bien. Excellent travail"
     if m >= Decimal("12"):
         return "Assez bien, poursuivre l'effort"
     if m >= Decimal("10"):

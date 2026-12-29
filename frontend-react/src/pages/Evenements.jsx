@@ -20,9 +20,9 @@ const TYPES_EVENEMENT = [
 
 const LABEL_TYPE = TYPES_EVENEMENT.reduce(function (acc, t) { acc[t.valeur] = t.label; return acc; }, {});
 const CLASSE_BADGE = {
-  jour_ferie: "mag-badge-erreur",
+  jour_ferie: "mag-badge mag-badge-erreur",
   vacances: "mag-badge",
-  evenement: "mag-badge-succes",
+  evenement: "mag-badge mag-badge-succes",
 };
 
 const CHAMPS_VIDES = { titre: "", type_evenement: "evenement", date_debut: "", date_fin: "", description: "" };

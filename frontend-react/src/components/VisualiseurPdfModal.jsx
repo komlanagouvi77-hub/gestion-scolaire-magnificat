@@ -10,6 +10,7 @@ export default function VisualiseurPdfModal({
   nomFichier,
   titreDoc,
   langue,
+  mention,
 }) {
   const [urlObjet, setUrlObjet] = useState(null);
   const [imprime, setImprime] = useState(false);
@@ -26,6 +27,13 @@ export default function VisualiseurPdfModal({
       setUrlObjet(null);
     }
   }, [ouvert, blob]);
+
+  useEffect(() => {
+    if (!ouvert) return undefined;
+    const gererEchap = (e) => { if (e.key === "Escape") onFermer(); };
+    document.addEventListener("keydown", gererEchap);
+    return () => document.removeEventListener("keydown", gererEchap);
+  }, [ouvert, onFermer]);
 
   if (!ouvert || !blob) return null;
 
@@ -91,6 +99,7 @@ export default function VisualiseurPdfModal({
               className="react-pdf-btn-fermer"
               onClick={onFermer}
               title={langue === "en" ? "Close" : "Fermer"}
+              aria-label={langue === "en" ? "Close" : "Fermer"}
             >
               <X size={18} />
             </button>
@@ -118,7 +127,7 @@ export default function VisualiseurPdfModal({
         {/* Pied d'information */}
         <div className="react-pdf-pied">
           <span className="react-pdf-badge-certifie">
-            <Check size={13} /> {langue === "en" ? "Authentic digital document with official QR code" : "Document officiel certifié avec QR Code de vérification"}
+            <Check size={13} /> {mention || (langue === "en" ? "Authentic digital document with official QR code" : "Document officiel certifié avec QR code de vérification")}
           </span>
           <span className="react-pdf-aide-clavier">
             {langue === "en" ? "Press Esc to close" : "Appuyez sur Échap pour fermer"}

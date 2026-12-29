@@ -1,5 +1,6 @@
 import csv
 import io
+import os
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import FileResponse, Http404
@@ -15,6 +16,7 @@ from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiTypes
 from django.shortcuts import get_object_or_404
 
 from comptes.models import Enseignant
+from config.pagination import FiltresUrlMixin
 from config.validators import valider_taille_csv
 from .models import Absence, Bulletin, Classe, Cours, Eleve, Matiere, Note, Observation
 from .permissions import EstAdministrateurOuLectureSeule
@@ -67,16 +69,22 @@ class EleveViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         utilisateur = self.request.user
+        # Tout ce que lit EleveSerializer est charge en une fois : le nombre de
+        # requetes ne depend plus du nombre d'eleves.
+        base = Eleve.objects.select_related("classe").prefetch_related(
+            "parents", "bulletins", "notes__matiere", "absences", "paiements",
+            "classe__frais_scolarite", "classe__enseignants__matieres",
+        )
         if hasattr(utilisateur, "administrateur"):
-            return Eleve.objects.all()
+            return base
         if hasattr(utilisateur, "enseignant"):
-            return Eleve.objects.filter(classe__in=utilisateur.enseignant.classes.all())
+            return base.filter(classe__in=utilisateur.enseignant.classes.all())
         if hasattr(utilisateur, "parent"):
-            return utilisateur.parent.eleves.all()
+            return base.filter(parents=utilisateur.parent)
         return Eleve.objects.none()
 
 
-class NoteViewSet(viewsets.ModelViewSet):
+class NoteViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     """
     Un Enseignant ne peut creer/modifier que des notes pour ses propres
     classes et matieres, et seulement si le trimestre n'est pas verrouille
@@ -85,6 +93,7 @@ class NoteViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = NoteSerializer
+    filtres_url = {"eleve": "eleve_id", "classe": "eleve__classe_id", "matiere": "matiere_id", "trimestre": "trimestre"}
 
     def get_queryset(self):
         utilisateur = self.request.user
@@ -109,7 +118,7 @@ class NoteViewSet(viewsets.ModelViewSet):
         if hasattr(utilisateur, "administrateur"):
             return  # l'Administrateur peut toujours forcer une correction
         if Parametres.charger().trimestre_verrouille(trimestre):
-            raise PermissionDenied("Ce trimestre est verrouille par l'administration : les notes ne peuvent plus etre modifiees.")
+            raise PermissionDenied("Ce trimestre est verrouillé par l'administration : les notes ne peuvent plus être modifiées.")
 
     def _verifier_perimetre_enseignant(self, utilisateur, eleve, matiere):
         """
@@ -121,9 +130,9 @@ class NoteViewSet(viewsets.ModelViewSet):
         if hasattr(utilisateur, "administrateur"):
             return
         if matiere not in utilisateur.enseignant.matieres.all():
-            raise PermissionDenied("Cette matiere ne vous est pas attribuee.")
+            raise PermissionDenied("Cette matière ne vous est pas attribuée.")
         if eleve.classe not in utilisateur.enseignant.classes.all():
-            raise PermissionDenied("Cet eleve n'est pas dans une de vos classes.")
+            raise PermissionDenied("Cet élève n'est pas dans une de vos classes.")
 
     def perform_create(self, serializer):
         utilisateur = self.request.user
@@ -142,8 +151,12 @@ class NoteViewSet(viewsets.ModelViewSet):
         eleve = serializer.validated_data.get("eleve", serializer.instance.eleve)
         matiere = serializer.validated_data.get("matiere", serializer.instance.matiere)
         self._verifier_perimetre_enseignant(utilisateur, eleve, matiere)
-        trimestre = serializer.validated_data.get("trimestre", serializer.instance.trimestre)
-        self._verifier_periode_ouverte(trimestre, utilisateur)
+        # Le trimestre d'origine ET celui d'arrivee doivent etre ouverts : sinon il
+        # suffirait de deplacer une note verrouillee vers un trimestre ouvert.
+        self._verifier_periode_ouverte(serializer.instance.trimestre, utilisateur)
+        self._verifier_periode_ouverte(
+            serializer.validated_data.get("trimestre", serializer.instance.trimestre), utilisateur
+        )
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -155,8 +168,9 @@ class NoteViewSet(viewsets.ModelViewSet):
         instance.delete()
 
 
-class AbsenceViewSet(viewsets.ModelViewSet):
+class AbsenceViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     serializer_class = AbsenceSerializer
+    filtres_url = {"eleve": "eleve_id", "classe": "eleve__classe_id"}
 
     def get_queryset(self):
         utilisateur = self.request.user
@@ -170,13 +184,13 @@ class AbsenceViewSet(viewsets.ModelViewSet):
 
     def _verifier_enseignant_ou_administrateur(self, utilisateur):
         if not hasattr(utilisateur, "enseignant") and not hasattr(utilisateur, "administrateur"):
-            raise PermissionDenied("Seul un enseignant ou un administrateur peut gerer les absences.")
+            raise PermissionDenied("Seul un enseignant ou un administrateur peut gérer les absences.")
 
     def _verifier_perimetre_enseignant(self, utilisateur, eleve):
         if hasattr(utilisateur, "administrateur"):
             return
         if not utilisateur.enseignant.classes.filter(pk=eleve.classe_id).exists():
-            raise PermissionDenied("Cet eleve n'est pas dans une de vos classes.")
+            raise PermissionDenied("Cet élève n'est pas dans une de vos classes.")
 
     def perform_create(self, serializer):
         utilisateur = self.request.user
@@ -196,7 +210,7 @@ class AbsenceViewSet(viewsets.ModelViewSet):
         instance.delete()
 
 
-class ObservationViewSet(viewsets.ModelViewSet):
+class ObservationViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     """
     Observations comportementales (positif/negatif/neutre) sur un eleve.
     Seul un enseignant de la classe de l'eleve (ou un administrateur) peut
@@ -205,6 +219,7 @@ class ObservationViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = ObservationSerializer
+    filtres_url = {"eleve": "eleve_id", "classe": "eleve__classe_id"}
 
     def get_queryset(self):
         utilisateur = self.request.user
@@ -220,7 +235,7 @@ class ObservationViewSet(viewsets.ModelViewSet):
         if hasattr(utilisateur, "administrateur"):
             return
         if not hasattr(utilisateur, "enseignant") or eleve.classe not in utilisateur.enseignant.classes.all():
-            raise PermissionDenied("Cet eleve n'est pas dans une de vos classes.")
+            raise PermissionDenied("Cet élève n'est pas dans une de vos classes.")
 
     def perform_create(self, serializer):
         utilisateur = self.request.user
@@ -239,8 +254,9 @@ class ObservationViewSet(viewsets.ModelViewSet):
         instance.delete()
 
 
-class BulletinViewSet(viewsets.ModelViewSet):
+class BulletinViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
     serializer_class = BulletinSerializer
+    filtres_url = {"eleve": "eleve_id", "classe": "eleve__classe_id", "trimestre": "trimestre"}
     permission_classes = [EstAdministrateurOuLectureSeule]
 
     def get_queryset(self):
@@ -272,7 +288,7 @@ class BulletinViewSet(viewsets.ModelViewSet):
         Reserve a l'Administrateur.
         """
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Seul un administrateur peut generer un bulletin."}, status=403)
+            return Response({"detail": "Seul un administrateur peut générer un bulletin."}, status=403)
 
         eleve_id = request.data.get("eleve")
         trimestre = request.data.get("trimestre")
@@ -303,7 +319,7 @@ class BulletinViewSet(viewsets.ModelViewSet):
     def generer_lot(self, request):
         """Genere jusqu'a 500 bulletins et recalcule chaque classe une seule fois."""
         if not hasattr(request.user, "administrateur"):
-            return Response({"detail": "Seul un administrateur peut generer des bulletins."}, status=403)
+            return Response({"detail": "Seul un administrateur peut générer des bulletins."}, status=403)
 
         entree = GenerationBulletinsLotRequestSerializer(data=request.data)
         entree.is_valid(raise_exception=True)
@@ -311,7 +327,7 @@ class BulletinViewSet(viewsets.ModelViewSet):
         eleves_par_id = {eleve.pk: eleve for eleve in Eleve.objects.filter(pk__in=eleve_ids).select_related("classe")}
         inconnus = [eleve_id for eleve_id in eleve_ids if eleve_id not in eleves_par_id]
         if inconnus:
-            return Response({"detail": "Un ou plusieurs eleves sont introuvables.", "eleves_inconnus": inconnus}, status=400)
+            return Response({"detail": "Un ou plusieurs élèves sont introuvables.", "eleves_inconnus": inconnus}, status=400)
 
         trimestre = int(entree.validated_data["trimestre"])
         bulletins, sans_notes = generer_bulletins_lot(
@@ -366,11 +382,21 @@ class BulletinViewSet(viewsets.ModelViewSet):
     def verifier(self, request, pk=None):
         """
         Action publique pour verifier l'authenticite d'un bulletin (pour WordPress et QR Code).
-        Renvoie un certificat numerique complet au format JSON.
+        Accepte le numero certifie complet imprime sur le bulletin
+        ("12-ABCDEFGHJK"). Le numero seul ne revele aucune donnee : sinon il
+        suffirait de compter 1, 2, 3... pour lire les moyennes de l'ecole.
         """
-        try:
-            bulletin = Bulletin.objects.select_related("eleve", "eleve__classe").get(pk=pk)
-        except (Bulletin.DoesNotExist, ValueError):
+        numero, _, code = str(pk).partition("-")
+        bulletin = None
+        if numero.isdigit():
+            bulletin = Bulletin.objects.select_related("eleve", "eleve__classe").filter(pk=int(numero)).first()
+        if bulletin is not None and not code:
+            return Response({
+                "valide": False,
+                "code_requis": True,
+                "detail": "Saisissez le numéro certifié complet, code compris (exemple : 12-ABCDEFGHJK).",
+            })
+        if bulletin is None or not bulletin.code_valide(code):
             return Response(
                 {
                     "valide": False,
@@ -422,7 +448,7 @@ class BulletinViewSet(viewsets.ModelViewSet):
             "date_generation": bulletin.date_generation.isoformat() if bulletin.date_generation else None,
             "nom_ecole": parametres.nom_ecole or "Complexe Scolaire Privé Laïque Magnificat",
             "devise": getattr(parametres, "devise", "") or "Travail - Discipline - Succès",
-            "url_officielle": request.build_absolute_uri(f"/verifier/bulletin/{bulletin.id}/"),
+            "url_officielle": request.build_absolute_uri(f"/verifier/bulletin/{bulletin.id}/{bulletin.code_verification}/"),
         })
 
 
@@ -480,7 +506,7 @@ def suivi_saisie_notes(request):
     taux de reussite et les coordonnees pour relance directe.
     """
     if not hasattr(request.user, "administrateur"):
-        return Response({"detail": "Reserve a l'administrateur."}, status=403)
+        return Response({"detail": "Réservé à l'administrateur."}, status=403)
 
     trimestre = request.query_params.get("trimestre", "1")
     try:
@@ -581,11 +607,11 @@ def importer_eleves_csv(request):
     lignes en erreur avec leur raison (pour corriger et reimporter).
     """
     if not hasattr(request.user, "administrateur"):
-        return Response({"detail": "Seul un administrateur peut importer des eleves."}, status=403)
+        return Response({"detail": "Seul un administrateur peut importer des élèves."}, status=403)
 
     fichier = request.FILES.get("fichier")
     if not fichier:
-        return Response({"detail": "Aucun fichier recu. Le champ doit s'appeler 'fichier'."}, status=400)
+        return Response({"detail": "Aucun fichier reçu. Le champ doit s'appeler 'fichier'."}, status=400)
 
     try:
         valider_taille_csv(fichier)
@@ -595,7 +621,7 @@ def importer_eleves_csv(request):
     try:
         contenu = fichier.read().decode("utf-8-sig")
     except UnicodeDecodeError:
-        return Response({"detail": "Le fichier doit etre encode en UTF-8 (ou UTF-8 avec BOM)."}, status=400)
+        return Response({"detail": "Le fichier doit être encodé en UTF-8 (ou UTF-8 avec BOM)."}, status=400)
 
     lignes_texte = contenu.splitlines()
     premiere_ligne = lignes_texte[0] if lignes_texte else ""
@@ -621,10 +647,10 @@ def importer_eleves_csv(request):
         nom_classe = (ligne.get("classe") or "").strip()
 
         if not matricule or not nom or not prenom:
-            erreurs.append({"ligne": numero_ligne, "raison": "matricule, nom et prenom sont obligatoires."})
+            erreurs.append({"ligne": numero_ligne, "raison": "matricule, nom et prénom sont obligatoires."})
             continue
         if sexe not in ("M", "F"):
-            erreurs.append({"ligne": numero_ligne, "matricule": matricule, "raison": "sexe doit etre 'M' ou 'F'."})
+            erreurs.append({"ligne": numero_ligne, "matricule": matricule, "raison": "sexe doit être 'M' ou 'F'."})
             continue
 
         classe = Classe.objects.filter(nom=nom_classe).first()
@@ -659,7 +685,7 @@ def importer_eleves_csv(request):
 
 
 @extend_schema(
-    summary="Indicateurs cles et KPIs de l'etablissement",
+    summary="Indicateurs clés et KPIs de l'établissement",
     description="Fournit les effectifs consolides, la parite, le taux d'assiduite, le taux de recouvrement et la synthese academique.",
     responses={200: inline_serializer(
         name="StatistiquesGlobalesResponse",
@@ -669,6 +695,7 @@ def importer_eleves_csv(request):
             "absences": serializers.DictField(),
             "finances": serializers.DictField(),
             "academique": serializers.DictField(),
+            "demandes_acces_en_attente": serializers.IntegerField(),
         }
     )}
 )
@@ -676,14 +703,15 @@ def importer_eleves_csv(request):
 @permission_classes([IsAuthenticated])
 def statistiques_globales_view(request):
     """
-    Indicateurs cles et KPIs de l'etablissement (reserve a l'Administrateur).
+    Indicateurs clés et KPIs de l'etablissement (reserve a l'Administrateur).
     Fournit les effectifs consolides, la parite filles/garcons, le taux d'assiduite,
     le taux de recouvrement financier et la synthese academique.
     """
     if not hasattr(request.user, "administrateur"):
-        raise PermissionDenied("Seul un administrateur peut acceder aux statistiques globales.")
+        raise PermissionDenied("Seul un administrateur peut accéder aux statistiques globales.")
 
     from decimal import Decimal
+    from comptes.models import DemandeInscription
     from paiements.models import FraisScolarite, Paiement
 
     total_eleves = Eleve.objects.count()
@@ -742,12 +770,15 @@ def statistiques_globales_view(request):
             "total_notes": Note.objects.count(),
             "total_bulletins": Bulletin.objects.count(),
         },
+        "demandes_acces_en_attente": DemandeInscription.objects.filter(
+            statut=DemandeInscription.STATUT_EN_ATTENTE
+        ).count(),
     })
 
 
 @extend_schema(
     summary="Exporter la liste d'une classe en CSV",
-    description="Telechargement du fichier CSV compatible Excel listant les eleves et les contacts parents de la classe.",
+    description="Téléchargement du fichier CSV compatible Excel listant les élèves et les contacts parents de la classe.",
     responses={200: OpenApiTypes.BINARY}
 )
 @api_view(["GET"])
@@ -763,7 +794,7 @@ def exporter_classe_csv(request, classe_id):
         if not utilisateur.enseignant.classes.filter(pk=classe.pk).exists():
             raise PermissionDenied("Vous n'etes pas assigne a cette classe.")
     elif not hasattr(utilisateur, "administrateur"):
-        raise PermissionDenied("Acces refuse.")
+        raise PermissionDenied("Accès refusé.")
 
     from django.http import HttpResponse
     reponse = HttpResponse(content_type="text/csv; charset=utf-8")

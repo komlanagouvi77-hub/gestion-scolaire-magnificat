@@ -380,6 +380,14 @@ class SaisieAbsencesEnseignantTests(TestCase):
         self.assertTrue(absence.justifiee)
         self.assertEqual(absence.motif, "Maladie")
 
+    def test_la_page_affiche_la_feuille_d_appel(self):
+        """Le gabarit etait une copie de la page des bulletins : rien n'etait saisissable."""
+        self.client.login(username="prof1", password="Test2026!")
+        eleve = self.donnees["eleve"]
+        resp = self.client.get(reverse("scolarite:saisir_absences"), {"classe": self.donnees["classe"].id, "date": "2026-09-15"})
+        self.assertContains(resp, f'name="absent_{eleve.id}"')
+        self.assertContains(resp, "Enregistrer les présences")
+
     def test_decocher_absent_supprime_l_absence(self):
         Absence.objects.create(eleve=self.donnees["eleve"], date="2026-09-15", justifiee=False)
         self.client.login(username="prof1", password="Test2026!")
@@ -412,8 +420,8 @@ class DashboardParentDonneesTests(TestCase):
     def test_parent_voit_absence_et_paiement_de_son_enfant(self):
         self.client.login(username="parent1", password="Test2026!")
         resp = self.client.get(reverse("comptes:dashboard_parent"))
-        self.assertContains(resp, "Non justifiee")
-        self.assertContains(resp, "25000")
+        self.assertContains(resp, "Non justifiée")
+        self.assertContains(resp, "25\xa0000")
 
 
 class GestionClasseTests(TestCase):
@@ -1093,7 +1101,7 @@ class BulletinOfficielMagnificatTests(TestCase):
         bulletin = generer_bulletin(self.eleve, 1)
 
         # La page de verification doit etre publique (sans login)
-        reponse = self.client.get(f"/verifier/bulletin/{bulletin.id}/")
+        reponse = self.client.get(f"/verifier/bulletin/{bulletin.id}/{bulletin.code_verification}/")
         self.assertEqual(reponse.status_code, 200)
         self.assertContains(reponse, "Complexe Scolaire Magnificat")
         self.assertContains(reponse, self.eleve.nom)
@@ -1197,3 +1205,71 @@ class ExporterClasseCsvApiTests(TestCase):
         self.assertTrue(absence.justifiee)
         self.assertEqual(absence.motif, "Maladie avec certificat")
 
+
+
+class PaginationEtFiltresApiTests(TestCase):
+    """L'application charge ses listes avec ?page_size= et ?eleve= &classe= ..."""
+
+    def setUp(self):
+        self.d = creer_jeu_de_donnees()
+        autre_classe = Classe.objects.create(nom="6e B", niveau="6e", annee_scolaire="2026-2027")
+        self.autre = Eleve.objects.create(
+            matricule="EL002", nom="Autre", prenom="Eleve",
+            date_naissance="2013-01-01", sexe="M", classe=autre_classe,
+        )
+        for eleve, valeur in ((self.d["eleve"], 12), (self.autre, 9)):
+            Note.objects.create(eleve=eleve, matiere=self.d["maths"], valeur=valeur, trimestre=1, type_evaluation="devoir")
+
+    def lire(self, role, url):
+        client = APIClient()
+        client.force_authenticate(self.d[role])
+        return client.get(url)
+
+    def test_taille_de_page_demandee_puis_plafonnee(self):
+        for i in range(510):
+            Matiere.objects.create(nom=f"Option {i}", coefficient=1)
+        self.assertEqual(len(self.lire("admin", "/api/matieres/").data["results"]), 20)
+        self.assertEqual(len(self.lire("admin", "/api/matieres/?page_size=50").data["results"]), 50)
+        self.assertEqual(len(self.lire("admin", "/api/matieres/?page_size=9999").data["results"]), 500)
+
+    def test_filtre_par_eleve(self):
+        notes = self.lire("admin", f"/api/notes/?eleve={self.autre.id}").data["results"]
+        self.assertEqual([n["eleve"] for n in notes], [self.autre.id])
+
+    def test_un_filtre_n_elargit_jamais_les_droits(self):
+        for role in ("parent", "prof"):
+            self.assertEqual(self.lire(role, f"/api/notes/?eleve={self.autre.id}").data["results"], [])
+
+    def test_filtre_non_numerique_refuse(self):
+        self.assertEqual(self.lire("admin", "/api/notes/?eleve=abc").status_code, 400)
+
+    def test_moyenne_affichee_identique_a_celle_du_bulletin(self):
+        eleve = self.d["eleve"]
+        Note.objects.create(eleve=eleve, matiere=self.d["maths"], valeur=15, trimestre=1, type_evaluation="interrogation")
+        Note.objects.create(eleve=eleve, matiere=self.d["maths"], valeur=17, trimestre=1, type_evaluation="composition")
+        Note.objects.create(eleve=eleve, matiere=self.d["francais"], valeur=11, trimestre=1, type_evaluation="devoir")
+        url = f"/api/eleves/{eleve.id}/"
+        avant = self.lire("parent", url).data["moyenne_actuelle"]
+        bulletin = generer_bulletin(eleve, 1)
+        self.assertEqual(avant, float(bulletin.moyenne_generale))
+        self.assertEqual(self.lire("parent", url).data["moyenne_actuelle"], avant)
+
+
+class PagesDjangoClassiquesTests(TestCase):
+    """Aucune page de l'ancienne interface ne doit planter."""
+
+    def test_pages_administrateur(self):
+        self.client.force_login(creer_jeu_de_donnees()["admin"])
+        for nom in (
+            "comptes:dashboard_administrateur", "comptes:gerer_conges", "comptes:gerer_demandes_acces",
+            "comptes:modifier_parametres", "comptes:liste_enseignants", "comptes:liste_parents",
+            "scolarite:liste_classes", "scolarite:liste_matieres", "scolarite:liste_cours",
+            "scolarite:liste_bulletins", "paiements:liste_paiements", "communication:liste_evenements",
+        ):
+            with self.subTest(page=nom):
+                self.assertEqual(self.client.get(reverse(nom)).status_code, 200)
+
+    def test_import_renvoie_vers_l_application(self):
+        self.client.force_login(creer_jeu_de_donnees()["admin"])
+        for nom in ("scolarite:importer_eleves", "scolarite:telecharger_gabarit_eleves"):
+            self.assertRedirects(self.client.get(reverse(nom)), "/app/#/import", fetch_redirect_response=False)

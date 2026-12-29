@@ -1,5 +1,6 @@
 // src/components/Sidebar.jsx
 import { useState, useEffect } from "react";
+import LogoEcole from "./LogoEcole.jsx";
 import {
   IconeGrille, IconeEleves, IconeCasquette, IconeCalendrier, IconeCarnet,
   IconePresseCahier, IconeMedaille, IconeUserX, IconeDossier, IconeCarte,
@@ -56,7 +57,7 @@ function allerA(cle) {
   window.location.hash = "/" + cle;
 }
 
-export default function Sidebar({ pageActive, utilisateur, role, nomEcole, logoUrl, onDeconnexion, mobileOuvert, onFermerMobile }) {
+export default function Sidebar({ pageActive, utilisateur, role, nomEcole, anneeActive, logoUrl, onDeconnexion, mobileOuvert, onFermerMobile }) {
   const [replie, setReplie] = useState(false);
   const onglets = ONGLETS_PAR_ROLE[role] || SECTIONS_NAV.flatMap(function (s) { return s.items.map(function (i) { return i.cle; }); });
 
@@ -97,11 +98,7 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, logoU
 
       <div className="react-sidebar-logo-zone">
         <div className="react-sidebar-crest">
-          <img
-            src={logoUrl || (import.meta.env.BASE_URL + "logo-ecole-defaut.png")}
-            alt={nomAffiche}
-            style={{ width: "100%", height: "100%", objectFit: logoUrl ? "cover" : "contain", padding: logoUrl ? 0 : "4px" }}
-          />
+          <LogoEcole url={logoUrl} nom={nomAffiche} />
         </div>
         {!replie ? <div className="react-sidebar-nom-ecole">{nomAffiche}</div> : null}
       </div>
@@ -118,7 +115,7 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, logoU
                   const estActif = pageActive === item.cle || (item.cle === "paiements-gestion" && pageActive === "paiements");
                   const Icone = item.icone;
                   const labelItem = (role === "parent" && item.cle === "eleves")
-                    ? "Mes Enfants"
+                    ? "Mes enfants"
                     : item.label;
                   return (
                     <li key={item.cle + section.titre}>
@@ -146,9 +143,11 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, logoU
         {/* Encart d'état système professionnel en bas du menu */}
         {!replie ? (
           <div style={{ padding: "0.65rem 0.9rem", margin: "0.4rem 0.6rem 0.6rem 0.6rem", background: "rgba(255,255,255,0.05)", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.08)", fontSize: "0.76rem" }}>
-            <div style={{ color: "#94A3B8", fontWeight: 500, marginBottom: "0.2rem" }}>
-              Année 2026-2027 • Trimestre 1
-            </div>
+            {anneeActive ? (
+              <div style={{ color: "#94A3B8", fontWeight: 500, marginBottom: "0.2rem" }}>
+                Année scolaire {anneeActive}
+              </div>
+            ) : null}
             <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", color: "#F8FAFC", fontWeight: 600 }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#22C55E", display: "inline-block" }}></span>
               <span>{etiquetteRole || "Utilisateur"} connecté</span>

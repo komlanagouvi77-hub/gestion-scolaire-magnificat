@@ -5,14 +5,14 @@
 
 {% if est_administrateur %}
 <p style="margin-top:-1rem;margin-bottom:1.5rem;">
-    <a href="{% url 'paiements:situation_financiere' classe.id %}" style="color:var(--indigo-950);font-weight:600;">Situation financiere de la classe →</a>
+    <a href="{% url 'paiements:situation_financiere' classe.id %}" style="color:var(--indigo-950);font-weight:600;">Situation financière de la classe →</a>
 </p>
 {% endif %}
 
 <div class="mag-table-wrap">
 <table class="mag-table">
     <thead>
-        <tr><th>Matricule</th><th>Eleve</th><th style="text-align:center;">Derniere moyenne</th><th style="text-align:center;">Absences non justifiees</th><th style="text-align:center;">Observations negatives</th><th></th></tr>
+        <tr><th>Matricule</th><th>Élève</th><th style="text-align:center;">Dernière moyenne</th><th style="text-align:center;">Absences non justifiées</th><th style="text-align:center;">Observations négatives</th><th></th></tr>
     </thead>
     <tbody>
         {% for eleve in eleves %}
@@ -35,7 +35,7 @@
             <td><a href="{% url 'scolarite:fiche_eleve' eleve.id %}" class="btn-mag-outline" style="text-decoration:none;color:var(--indigo-950);border-color:var(--indigo-950);">Voir la fiche</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" style="text-align:center;color:var(--ink-600);">Aucun eleve dans cette classe.</td></tr>
+        <tr><td colspan="6" style="text-align:center;color:var(--ink-600);">Aucun élève dans cette classe.</td></tr>
         {% endfor %}
     </tbody>
 </table>

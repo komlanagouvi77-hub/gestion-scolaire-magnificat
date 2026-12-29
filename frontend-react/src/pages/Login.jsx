@@ -1,4 +1,5 @@
 // src/pages/Login.jsx
+import LogoEcole from "../components/LogoEcole.jsx";
 import { useEffect, useState } from "react";
 import { connecter, enregistrerSession, recupererProfil, obtenirIdentitePublique, nomAffichage } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
@@ -95,7 +96,7 @@ function ChampFlottant({ id, label, type, valeur, onChange, icone, requis, bouto
   );
 }
 
-export default function Login({ onConnecte, langue, onChangerLangue }) {
+export default function Login({ onConnecte, langue, onChangerLangue, sessionExpiree }) {
   const [utilisateur, setUtilisateur] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [erreur, setErreur] = useState("");
@@ -179,16 +180,7 @@ export default function Login({ onConnecte, langue, onChangerLangue }) {
         <div className="react-panneau-fond"></div>
         <div className="react-panneau-contenu">
           <div className="react-panneau-crest">
-            <img
-              src={identiteEcole.logo || (import.meta.env.BASE_URL + "logo-ecole-defaut.png")}
-              alt={nomEcoleAffiche}
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: identiteEcole.logo ? "cover" : "contain",
-                padding: identiteEcole.logo ? 0 : "6px",
-              }}
-            />
+            <LogoEcole url={identiteEcole.logo} nom={nomEcoleAffiche} marge="6px" />
           </div>
           <h1>{nomEcoleAffiche}</h1>
           <p className="react-panneau-tagline">La gestion scolaire, simplifiée et centralisée.</p>
@@ -243,6 +235,8 @@ export default function Login({ onConnecte, langue, onChangerLangue }) {
             </div>
           ) : erreur ? (
             <Alerte type="erreur">{erreur}</Alerte>
+          ) : sessionExpiree ? (
+            <div className="react-alert-info" role="status">Votre session a expiré. Reconnectez-vous pour continuer.</div>
           ) : null}
 
           <form onSubmit={soumettre}>
