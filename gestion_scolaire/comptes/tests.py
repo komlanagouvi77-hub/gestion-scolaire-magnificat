@@ -878,3 +878,11 @@ class ApiDemandeCongeTests(TestCase):
         self.assertTrue(self.prof.is_active)
         self.assertTrue(self.admin.is_active)
 
+
+
+class TrimestreOuvertTests(TestCase):
+    def test_une_nouvelle_ecole_demarre_avec_le_seul_premier_trimestre_ouvert(self):
+        from comptes.models import Parametres
+
+        parametres = Parametres.charger()
+        self.assertEqual([parametres.trimestre_verrouille(t) for t in (1, 2, 3)], [False, True, True])

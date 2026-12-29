@@ -611,6 +611,10 @@ class VerrouillagePeriodeTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
     def test_enseignant_peut_saisir_si_trimestre_non_verrouille(self):
+        from comptes.models import Parametres
+        p = Parametres.charger()
+        p.notes_verrouillees_t2 = False
+        p.save()
         self.client.login(username="prof1", password="Test2026!")
         resp = self.client.post(reverse("scolarite:saisir_notes"), {
             "classe": self.donnees["classe"].id,

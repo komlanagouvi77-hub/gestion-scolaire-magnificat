@@ -1,1 +1,0 @@
-import{j as e}from"./index-XLTcAumc.js";function o({onClick:r,texte:t,disabled:p}){return e.jsx("button",{type:"button",className:"mag-btn-supprimer",onClick:r,disabled:p,children:t||"Supprimer"})}export{o as B};

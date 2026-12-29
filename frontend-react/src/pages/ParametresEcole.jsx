@@ -4,6 +4,7 @@ import { obtenirParametres, modifierParametres, modifierParametresAvecLogo, tele
 import { Alerte } from "../components/Widgets.jsx";
 import LogoEcole from "../components/LogoEcole.jsx";
 import Spinner from "../components/Spinner.jsx";
+import { TRIMESTRES, trimestresOuverts } from "../periodes.js";
 import { Building2, GraduationCap } from "lucide-react";
 
 export default function ParametresEcole({ token, onEnregistre }) {
@@ -28,6 +29,14 @@ export default function ParametresEcole({ token, onEnregistre }) {
   const modifierChamp = function (champ, valeur) {
     const copie = Object.assign({}, donnees);
     copie[champ] = valeur;
+    setDonnees(copie);
+  };
+
+  const ouverts = trimestresOuverts(donnees);
+
+  const ouvrirTrimestre = function (choix) {
+    const copie = Object.assign({}, donnees);
+    TRIMESTRES.forEach(function (t) { copie["notes_verrouillees_t" + t.valeur] = t.valeur !== choix; });
     setDonnees(copie);
   };
 
@@ -376,68 +385,38 @@ export default function ParametresEcole({ token, onEnregistre }) {
                   </select>
                 </div>
 
-                {/* VERROUILLAGE DES PÉRIODES */}
+                {/* TRIMESTRE OUVERT : seul celui-ci est proposé aux enseignants */}
                 <div style={{ marginBottom: "1.5rem" }}>
                   <label
+                    htmlFor="param-trimestre-ouvert"
+                    style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem", display: "block" }}
+                  >
+                    Trimestre ouvert
+                  </label>
+                  <select
+                    id="param-trimestre-ouvert"
+                    value={ouverts.length > 1 ? "plusieurs" : ouverts.length === 1 ? ouverts[0].valeur : "aucun"}
+                    onChange={function (e) { ouvrirTrimestre(e.target.value); }}
                     style={{
-                      fontSize: "0.82rem",
-                      fontWeight: 600,
-                      color: "#475569",
-                      marginBottom: "0.5rem",
-                      display: "block",
-                      lineHeight: 1.4,
+                      width: "100%",
+                      padding: "0.55rem 0.75rem",
+                      border: "1px solid #CBD5E1",
+                      borderRadius: "6px",
+                      fontSize: "0.85rem",
+                      backgroundColor: "#FFFFFF",
                     }}
                   >
-                    Verrouillage des périodes (empêche toute modification de notes par les enseignants)
-                  </label>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                    {[
-                      { id: "verrou1", champ: "notes_verrouillees_t1", label: "1er trimestre verrouillé" },
-                      { id: "verrou2", champ: "notes_verrouillees_t2", label: "2e trimestre verrouillé" },
-                      { id: "verrou3", champ: "notes_verrouillees_t3", label: "3e trimestre verrouillé" },
-                    ].map(function (item) {
-                      const estVerrouille = !!donnees[item.champ];
-                      return (
-                        <label
-                          key={item.id}
-                          htmlFor={item.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "0.6rem",
-                            padding: "0.6rem 0.85rem",
-                            borderRadius: "6px",
-                            background: estVerrouille ? "#FEF2F2" : "#F8FAFC",
-                            border: estVerrouille ? "1px solid #FECACA" : "1px solid #E2E8F0",
-                            cursor: "pointer",
-                            fontSize: "0.85rem",
-                            fontWeight: estVerrouille ? 600 : 400,
-                            color: estVerrouille ? "#991B1B" : "#334155",
-                            userSelect: "none",
-                            transition: "all 0.15s ease",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            id={item.id}
-                            checked={estVerrouille}
-                            onChange={function (e) {
-                              modifierChamp(item.champ, e.target.checked);
-                            }}
-                            style={{
-                              cursor: "pointer",
-                              accentColor: "#1E3A8A",
-                              width: "16px",
-                              height: "16px",
-                              margin: 0,
-                            }}
-                          />
-                          <span>{item.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                    {ouverts.length > 1 ? (
+                      <option value="plusieurs" disabled>
+                        {"Plusieurs ouverts : " + ouverts.map(function (t) { return t.label; }).join(", ")}
+                      </option>
+                    ) : null}
+                    {TRIMESTRES.map(function (t) { return <option key={t.valeur} value={t.valeur}>{t.label}</option>; })}
+                    <option value="aucun">Aucun (saisie des notes fermée)</option>
+                  </select>
+                  <p style={{ fontSize: "0.8rem", color: "#64748B", margin: "0.4rem 0 0", lineHeight: 1.45 }}>
+                    Les enseignants saisissent leurs notes uniquement pour ce trimestre. Les trimestres suivants restent cachés.
+                  </p>
                 </div>
               </div>
 

@@ -152,9 +152,10 @@ class Parametres(models.Model):
     # Verrouillage des periodes : une fois verrouille, les enseignants ne
     # peuvent plus ajouter/modifier de notes pour ce trimestre (protege les
     # moyennes une fois les bulletins imprimes).
+    # Une nouvelle ecole demarre avec le seul 1er trimestre ouvert.
     notes_verrouillees_t1 = models.BooleanField(default=False)
-    notes_verrouillees_t2 = models.BooleanField(default=False)
-    notes_verrouillees_t3 = models.BooleanField(default=False)
+    notes_verrouillees_t2 = models.BooleanField(default=True)
+    notes_verrouillees_t3 = models.BooleanField(default=True)
 
     # Elements imprimes sur le bulletin PDF : cachet officiel, signature
     # manuscrite (numerisee) et identite du signataire.

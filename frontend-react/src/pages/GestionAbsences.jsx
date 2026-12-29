@@ -4,7 +4,9 @@
 // jour-la. Reprend le meme principe que l'ancienne vue Django
 // saisir_absences_view.
 import { useState, useEffect, useMemo } from "react";
-import { lister, creer, modifier, supprimer, recupererProfil } from "../api.js";
+import { lister, creer, modifier, supprimer, recupererProfil, obtenirParametres } from "../api.js";
+import { traduireTexte } from "../localisation.js";
+import { trimestresCommences } from "../periodes.js";
 import { Alerte } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
 
@@ -91,13 +93,15 @@ function VueAbsencesParent({ token }) {
   const [enfants, setEnfants] = useState([]);
   const [filtreEnfantId, setFiltreEnfantId] = useState("");
   const [filtreTrimestre, setFiltreTrimestre] = useState("");
+  const [parametres, setParametres] = useState(null);
   const [absences, setAbsences] = useState([]);
   const [statut, setStatut] = useState("chargement");
 
   useEffect(function () {
     setStatut("chargement");
-    Promise.all([lister("eleves", token), lister("absences", token)])
+    Promise.all([lister("eleves", token), lister("absences", token), obtenirParametres(token)])
       .then(function (res) {
+        setParametres(res[2]);
         const listeEnfants = Array.isArray(res[0]) ? res[0] : (res[0].results || []);
         setEnfants(listeEnfants);
         const toutes = Array.isArray(res[1]) ? res[1] : (res[1].results || []);
@@ -207,9 +211,7 @@ function VueAbsencesParent({ token }) {
               }}
             >
               <option value="">Toute l'année</option>
-              <option value="1">1er trimestre</option>
-              <option value="2">2e trimestre</option>
-              <option value="3">3e trimestre</option>
+              {trimestresCommences(parametres).map(function (t) { return <option key={t.valeur} value={t.valeur}>{traduireTexte(t.label)}</option>; })}
             </select>
           </div>
         </div>

@@ -1,13 +1,14 @@
 // src/pages/SuiviSaisie.jsx
 // Tableau de bord de pilotage academique et suivi de la saisie des notes (Censeur & Direction)
 import { useState, useEffect, useMemo } from "react";
-import { obtenirSuiviSaisie, modifierParametres } from "../api.js";
+import { obtenirSuiviSaisie, obtenirParametres, modifierParametres } from "../api.js";
 import { Alerte, CarteStat } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
 import ConfirmModal from "../components/ConfirmModal.jsx";
 import useConfirmation from "../hooks/useConfirmation.js";
 import { telechargerBlob } from "../telecharger.js";
 import { traduireTexte } from "../localisation.js";
+import { trimestreFerme, trimestresCommences, trimestreCourant, libelleTrimestre } from "../periodes.js";
 import { Download, Lock, Unlock, Search } from "lucide-react";
 
 function PastilleStatut({ statut }) {
@@ -29,7 +30,8 @@ function PastilleStatut({ statut }) {
 
 export default function SuiviSaisie({ token }) {
   const confirmation = useConfirmation();
-  const [trimestre, setTrimestre] = useState(1);
+  const [parametres, setParametres] = useState(null);
+  const [trimestre, setTrimestre] = useState(null);
   const [donnees, setDonnees] = useState([]);
   const [statut, setStatut] = useState("chargement");
   const [recherche, setRecherche] = useState("");
@@ -51,12 +53,20 @@ export default function SuiviSaisie({ token }) {
       });
   };
 
-  useEffect(charger, [token, trimestre]);
+  useEffect(function () {
+    obtenirParametres(token)
+      .then(function (p) {
+        setParametres(p);
+        setTrimestre(Number(trimestreCourant(p)));
+      })
+      .catch(function () { setStatut("refuse"); });
+  }, [token]);
 
-  const estVerrouille = useMemo(function () {
-    if (!donnees || donnees.length === 0) return false;
-    return Boolean(donnees[0].trimestre_verrouille);
-  }, [donnees]);
+  useEffect(function () {
+    if (trimestre) charger();
+  }, [token, trimestre]);
+
+  const estVerrouille = trimestreFerme(parametres, trimestre);
 
   const classesDisponibles = useMemo(function () {
     const ens = new Set();
@@ -102,7 +112,7 @@ export default function SuiviSaisie({ token }) {
     try {
       const payload = {};
       payload["notes_verrouillees_t" + trimestre] = nouvelEtat;
-      await modifierParametres(token, payload);
+      setParametres(await modifierParametres(token, payload));
       setMessage({
         type: "succes",
         texte: nouvelEtat
@@ -200,13 +210,11 @@ export default function SuiviSaisie({ token }) {
               </label>
               <select
                 id="suivi-trimestre"
-                value={trimestre}
+                value={trimestre || ""}
                 onChange={function (e) { setTrimestre(Number(e.target.value)); }}
                 style={{ minWidth: "180px", padding: "0.55rem 0.8rem", border: "1px solid var(--line)", borderRadius: "8px", fontWeight: 600 }}
               >
-                <option value={1}>1er trimestre</option>
-                <option value={2}>2e trimestre</option>
-                <option value={3}>3e trimestre</option>
+                {trimestresCommences(parametres).map(function (t) { return <option key={t.valeur} value={t.valeur}>{libelleTrimestre(parametres, t)}</option>; })}
               </select>
             </div>
             <div style={{ paddingTop: "1.2rem" }}>

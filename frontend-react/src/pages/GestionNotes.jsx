@@ -5,14 +5,9 @@ import { useState, useEffect, useMemo } from "react";
 import { lister, creer, modifier, recupererProfil, obtenirParametres } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 import { traduireTexte } from "../localisation.js";
+import { trimestreFerme, trimestresOuverts, trimestresCommences, trimestreCourant, libelleTrimestre } from "../periodes.js";
 import Spinner from "../components/Spinner.jsx";
-import { Lock, Info, CheckCircle2, ShieldCheck, BookOpen, ArrowRight, BarChart2 } from "lucide-react";
-
-const TRIMESTRES = [
-  { valeur: "1", label: "1er trimestre" },
-  { valeur: "2", label: "2e trimestre" },
-  { valeur: "3", label: "3e trimestre" },
-];
+import { Info, CheckCircle2, ShieldCheck, BookOpen, ArrowRight, BarChart2 } from "lucide-react";
 
 const TYPES_EVALUATION = [
   { valeur: "devoir", label: "Devoir", etiquette: "Devoirs" },
@@ -83,11 +78,12 @@ function VueNotesParent({ token }) {
   const [trimestre, setTrimestre] = useState("1");
   const [notes, setNotes] = useState([]);
   const [matieres, setMatieres] = useState([]);
+  const [parametres, setParametres] = useState(null);
   const [statut, setStatut] = useState("chargement");
 
   useEffect(function () {
     setStatut("chargement");
-    Promise.all([lister("eleves", token), lister("matieres", token)])
+    Promise.all([lister("eleves", token), lister("matieres", token), obtenirParametres(token)])
       .then(function (res) {
         const listeEnfants = Array.isArray(res[0]) ? res[0] : (res[0].results || []);
         setEnfants(listeEnfants);
@@ -95,6 +91,8 @@ function VueNotesParent({ token }) {
           setEleveId(String(listeEnfants[0].id));
         }
         setMatieres(res[1] || []);
+        setParametres(res[2]);
+        setTrimestre(trimestreCourant(res[2]));
         setStatut("ok");
       })
       .catch(function () { setStatut("refuse"); });
@@ -229,9 +227,7 @@ function VueNotesParent({ token }) {
               onChange={function (e) { setTrimestre(e.target.value); }}
               style={{ padding: "0.45rem 0.85rem", borderRadius: "6px", border: "1px solid var(--line)", background: "#FFF", fontSize: "0.88rem" }}
             >
-              <option value="1">1er trimestre</option>
-              <option value="2">2e trimestre</option>
-              <option value="3">3e trimestre</option>
+              {trimestresCommences(parametres).map(function (t) { return <option key={t.valeur} value={t.valeur}>{traduireTexte(t.label)}</option>; })}
             </select>
           </div>
 
@@ -392,9 +388,7 @@ export default function GestionNotes({ token, role }) {
             setMatiereId(String(mats[0].id));
           }
 
-          if (preselect && preselect.trimestre) {
-            setTrimestre(String(preselect.trimestre));
-          }
+          setTrimestre(preselect && preselect.trimestre ? String(preselect.trimestre) : trimestreCourant(resultats[3]));
         } else {
           const profil = resultats[0] || {};
           const profClasses = profil.classes || [];
@@ -432,9 +426,9 @@ export default function GestionNotes({ token, role }) {
             setMatiereId(String(profMatieres[0].id));
           }
 
-          if (preselect && preselect.trimestre) {
-            setTrimestre(String(preselect.trimestre));
-          }
+          // Un enseignant ne travaille que sur une période ouverte à la saisie.
+          const ouverts = trimestresOuverts(resultats[2]);
+          setTrimestre(ouverts.length > 0 ? ouverts[0].valeur : "");
         }
         setStatut("ok");
       })
@@ -532,8 +526,9 @@ export default function GestionNotes({ token, role }) {
     };
   }, [toutesNotesMatiere]);
 
-  const cleVerrou = "notes_verrouillees_t" + trimestre;
-  const estVerrouille = parametres ? !!parametres[cleVerrou] : false;
+  const estVerrouille = trimestreFerme(parametres, trimestre);
+  const trimestresProposes = estAdmin ? trimestresCommences(parametres) : trimestresOuverts(parametres);
+  const aucunePeriode = trimestresProposes.length === 0;
 
   const soumettre = async function (evt) {
     evt.preventDefault();
@@ -707,6 +702,7 @@ export default function GestionNotes({ token, role }) {
                 <select
                   id="notes-trimestre"
                   value={trimestre}
+                  disabled={aucunePeriode}
                   onChange={function (e) { setTrimestre(e.target.value); }}
                   style={{
                     width: "100%",
@@ -721,7 +717,10 @@ export default function GestionNotes({ token, role }) {
                     boxSizing: "border-box",
                   }}
                 >
-                  {TRIMESTRES.map(function (t) { return <option key={t.valeur} value={t.valeur}>{traduireTexte(t.label)}</option>; })}
+                  {aucunePeriode ? <option value="">{traduireTexte("Aucune période ouverte")}</option> : null}
+                  {trimestresProposes.map(function (t) {
+                    return <option key={t.valeur} value={t.valeur}>{libelleTrimestre(parametres, t)}</option>;
+                  })}
                 </select>
               </div>
 
@@ -785,7 +784,9 @@ export default function GestionNotes({ token, role }) {
 
           {message ? <Alerte type={message.type}>{message.texte}</Alerte> : null}
 
-          {!classeId || !matiereId ? (
+          {aucunePeriode ? (
+            <Alerte>{traduireTexte("La saisie des notes est fermée pour le moment. L'administration ouvrira la prochaine période.")}</Alerte>
+          ) : !classeId || !matiereId ? (
             <div className="mag-card" style={{ textAlign: "center", padding: "2.5rem", border: "1px dashed var(--line)", color: "var(--ink-600)" }}>
               Veuillez sélectionner une classe et une matière pour afficher la grille des notes.
             </div>
@@ -795,13 +796,6 @@ export default function GestionNotes({ token, role }) {
             <Alerte>{traduireTexte("Aucun élève dans cette classe.")}</Alerte>
           ) : (
             <form onSubmit={soumettre} className="react-fade-in">
-              {estVerrouille && !estAdmin ? (
-                <div style={{ marginBottom: "1.2rem", padding: "0.85rem 1.2rem", background: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.3)", borderRadius: "8px", color: "var(--ink-800)", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <Lock size={16} color="#DC2626" />
-                  <span><strong>{traduireTexte("Période clôturée")} :</strong> {traduireTexte("Ce trimestre est verrouillé par l'administration (consultation seule). Les notes déjà enregistrées sont affichées mais ne peuvent plus être modifiées.")}</span>
-                </div>
-              ) : null}
-
               {/* Tableau de saisie des notes */}
               <div className="mag-table-wrap" style={{ border: "1px solid #E2E8F0", borderRadius: "6px", overflow: "hidden" }}>
                 <table className="mag-table mag-table-pro">

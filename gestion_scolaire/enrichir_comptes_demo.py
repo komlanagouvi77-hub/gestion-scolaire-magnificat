@@ -30,8 +30,8 @@ def enrichir():
         param.email = "collegemagnificat2024@gmail.com"
         param.annee_scolaire_active = "2026-2027"
         param.notes_verrouillees_t1 = False
-        param.notes_verrouillees_t2 = False
-        param.notes_verrouillees_t3 = False
+        param.notes_verrouillees_t2 = True
+        param.notes_verrouillees_t3 = True
         param.save()
 
         # 2. CLASSES

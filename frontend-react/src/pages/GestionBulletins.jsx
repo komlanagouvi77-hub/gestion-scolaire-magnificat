@@ -4,19 +4,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { lister, genererBulletinsLot, obtenirParametres, modifierParametresAvecLogo, recupererProfil } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
-import { traduireTexte } from "../localisation.js";
+import { trimestreFerme, trimestresCommences, trimestreCourant, libelleTrimestre } from "../periodes.js";
 import LogoEcole from "../components/LogoEcole.jsx";
 import NomEleve from "../components/NomEleve.jsx";
 import Spinner from "../components/Spinner.jsx";
 import { telechargerFichierProtege, recupererBlobProtege } from "../telecharger.js";
 import VisualiseurPdfModal from "../components/VisualiseurPdfModal.jsx";
 import { Eye, Download } from "lucide-react";
-
-const TRIMESTRES = [
-  { valeur: "1", label: "1er trimestre" },
-  { valeur: "2", label: "2e trimestre" },
-  { valeur: "3", label: "3e trimestre" },
-];
 
 function formaterRang(rang, total) {
   if (!rang) return "-";
@@ -37,7 +31,7 @@ function OngletGeneration({ token, role }) {
 
   const [recherche, setRecherche] = useState("");
   const [classeId, setClasseId] = useState("");
-  const [trimestre, setTrimestre] = useState("1");
+  const [trimestre, setTrimestre] = useState("");
 
   const estAdmin = role === "administrateur";
 
@@ -92,6 +86,7 @@ function OngletGeneration({ token, role }) {
           setEleves(resultats[1] || []);
           setClasses(resultats[2] || []);
           setParametres(resultats[3]);
+          setTrimestre(function (choisi) { return choisi || trimestreCourant(resultats[3]); });
         } else {
           const profil = resultats[1] || {};
           if (Array.isArray(profil.classes)) {
@@ -115,15 +110,12 @@ function OngletGeneration({ token, role }) {
     });
   }, [eleves, classeId, recherche]);
 
-  const cleVerrou = "notes_verrouillees_t" + trimestre;
-  const estVerrouille = parametres ? !!parametres[cleVerrou] : false;
+  const estVerrouille = trimestreFerme(parametres, trimestre);
 
   const basculerVerrou = async function () {
     setEnCoursVerrou(true);
     setMessage(null);
     try {
-      const donnees = {};
-      donnees[cleVerrou] = !estVerrouille;
       const maj = await modifierParametresAvecLogo(token, (function () {
         const fd = new FormData();
         fd.append("nom_ecole", parametres.nom_ecole);
@@ -239,7 +231,7 @@ function OngletGeneration({ token, role }) {
                 onChange={function (e) { setTrimestre(e.target.value); }}
                 style={{ width: "100%", padding: "0.55rem 0.75rem", border: "1px solid var(--line, #CBD5E1)", borderRadius: "6px", background: "#FFF", fontSize: "0.85rem" }}
               >
-                {TRIMESTRES.map(function (t) { return <option key={t.valeur} value={t.valeur}>{traduireTexte(t.label)}</option>; })}
+                {trimestresCommences(parametres).map(function (t) { return <option key={t.valeur} value={t.valeur}>{libelleTrimestre(parametres, t)}</option>; })}
               </select>
             </div>
             <div>
