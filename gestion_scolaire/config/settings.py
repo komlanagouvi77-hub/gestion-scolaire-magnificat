@@ -4,7 +4,8 @@ Django settings for config project.
 from pathlib import Path
 
 from decouple import Config, RepositoryEmpty, RepositoryEnv
-from django.core.exceptions import ImproperlyConfigured
+
+from config.base_donnees import configurer_base
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -143,52 +144,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 
-import socket
-from urllib.parse import urlparse
-
-_db_url = config('DATABASE_URL', default='').strip()
-_db_active = False
-
-if _db_url:
-    try:
-        parsed = urlparse(_db_url)
-        if parsed.hostname:
-            socket.gethostbyname(parsed.hostname)
-            _db_active = True
-    except (socket.gaierror, socket.herror, Exception):
-        _db_active = False
-
-if _db_active:
-    # Fourni automatiquement par Render (et la plupart des hebergeurs cloud) :
-    # une seule variable au lieu de DB_NAME/DB_USER/... separes.
-    import dj_database_url
-    _ssl_require = (not DEBUG) or ('render.com' in _db_url)
-    DATABASES = {
-        'default': dj_database_url.config(
-            default=_db_url,
-            conn_max_age=600,
-            conn_health_checks=True,
-            ssl_require=_ssl_require,
-        )
-    }
-elif config('DB_NAME', default=''):
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': config('DB_NAME'),
-            'USER': config('DB_USER', default='postgres'),
-            'PASSWORD': config('DB_PASSWORD', default=''),
-            'HOST': config('DB_HOST', default='localhost'),
-            'PORT': config('DB_PORT', default='5432'),
-        }
-    }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+DATABASES = {'default': configurer_base(config, DEBUG, BASE_DIR)}
 
 
 AUTH_PASSWORD_VALIDATORS = [

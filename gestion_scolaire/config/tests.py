@@ -10,14 +10,17 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.db.utils import OperationalError
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from config.base_donnees import configurer_base
 from communication.models import Message
 from comptes.models import (
     Administrateur, DemandeConge, DemandeInscription, Enseignant, Parametres, Parent, Utilisateur,
@@ -359,3 +362,33 @@ class AmeliorationsTests(BaseAudit):
     def test_17_solde_financier_cache_aux_enseignants(self):
         self.assertIsNone(self.api(self.prof).get("/api/eleves/").data["results"][0]["solde_restant"])
         self.assertIsNotNone(self.api(self.parent).get("/api/eleves/").data["results"][0]["solde_restant"])
+
+
+class BaseDeDonneesTests(SimpleTestCase):
+    """La production ne doit jamais basculer en silence sur une base temporaire."""
+
+    def configurer(self, debug, **variables):
+        return configurer_base(lambda cle, default="": variables.get(cle, default), debug, Path("dossier"))
+
+    def test_production_sans_base_refusee(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "DATABASE_URL"):
+            self.configurer(False)
+
+    def test_production_refuse_sqlite(self):
+        with self.assertRaises(ImproperlyConfigured):
+            self.configurer(False, DATABASE_URL="sqlite:///db.sqlite3")
+
+    def test_hote_introuvable_reste_sur_postgresql(self):
+        base = self.configurer(False, DATABASE_URL="postgres://u:p@hote-supprime.invalid/ecole")
+        self.assertEqual(base["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(base["HOST"], "hote-supprime.invalid")
+        self.assertEqual(base["OPTIONS"]["sslmode"], "require")
+
+    def test_sqlite_permis_en_developpement(self):
+        self.assertEqual(self.configurer(True)["ENGINE"], "django.db.backends.sqlite3")
+
+    def test_deploiement_arrete_si_base_injoignable(self):
+        with mock.patch("comptes.management.commands.verifier_base.connection") as connexion:
+            connexion.ensure_connection.side_effect = OperationalError("hote introuvable")
+            with self.assertRaisesMessage(CommandError, "la base de donnees ne repond pas"):
+                call_command("verifier_base")

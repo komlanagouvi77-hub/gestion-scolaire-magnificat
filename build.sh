@@ -18,6 +18,9 @@ echo "--- Installation des dependances Python ---"
 cd gestion_scolaire
 pip install -r requirements.txt
 
+echo "--- Verification de la base de donnees ---"
+python manage.py verifier_base
+
 echo "--- Collecte des fichiers statiques ---"
 python manage.py collectstatic --no-input
 

@@ -13,7 +13,7 @@ Systeme d'information de gestion scolaire (PFE - ESGIS).
    pip install -r requirements.txt
 
 3. Copier .env.example vers .env et renseigner les valeurs (notamment la base PostgreSQL).
-   Si aucune variable DB_NAME n'est definie, le projet bascule automatiquement sur SQLite
+   Si aucune variable DB_NAME n'est definie, le projet bascule automatiquement sur SQLite (developpement uniquement, avec DJANGO_DEBUG=True)
    (pratique pour demarrer sans installer PostgreSQL tout de suite).
 
 4. Creer la base PostgreSQL (si utilisee) :
