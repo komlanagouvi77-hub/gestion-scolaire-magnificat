@@ -7,9 +7,15 @@ from .models import Absence, Bulletin, Classe, Cours, Eleve, Matiere, Note, Obse
 
 
 class ClasseSerializer(serializers.ModelSerializer):
+    titulaire_nom = serializers.SerializerMethodField()
+
     class Meta:
         model = Classe
-        fields = ["id", "nom", "niveau", "annee_scolaire"]
+        fields = ["id", "nom", "niveau", "annee_scolaire", "titulaire", "titulaire_nom"]
+
+    def get_titulaire_nom(self, classe) -> str:
+        titulaire = classe.titulaire
+        return (titulaire.get_full_name() or titulaire.username) if titulaire else ""
 
 
 class MatiereSerializer(serializers.ModelSerializer):

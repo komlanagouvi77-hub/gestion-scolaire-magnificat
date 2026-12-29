@@ -126,17 +126,6 @@ def gerer_conges_view(request):
     return render(request, "comptes/gerer_conges.html", {"demandes": demandes})
 
 
-def demo_react_view(request):
-    """
-    Page de demonstration : une petite application React (chargee via CDN,
-    sans etape de build Node.js) qui consomme directement l'API REST du
-    projet (authentification par token, recuperation des eleves/classes).
-    Public (pas de connexion Django requise) : l'authentification se fait
-    cote React via l'API elle-meme, qui reste protegee normalement.
-    """
-    return render(request, "comptes/demo_react.html")
-
-
 @login_required
 @role_requis("administrateur")
 def liste_enseignants_view(request):

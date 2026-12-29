@@ -434,7 +434,7 @@ export default function DemandeAcces({ langue, onChangerLangue }) {
       spec_min: { fr: "La spécialité doit comporter au moins 2 lettres.", en: "Specialty must have at least 2 letters." },
       spec_alpha: { fr: "La spécialité ne doit comporter que des lettres (ex: Mathématiques).", en: "Specialty must contain only letters (e.g. Mathematics)." },
       mat_requis: { fr: "Veuillez indiquer le ou les matricules (ou noms complets) de vos enfants inscrits.", en: "Please enter your child's student ID(s) or full name(s)." },
-      mat_min: { fr: "Veuillez préciser au moins un élève (ex: EL001 ou Koffi AGOUVI).", en: "Please specify at least one student (e.g. EL001 or John Smith)." },
+      mat_min: { fr: "Veuillez préciser au moins un élève (ex: EL001 ou Koffi MENSAH).", en: "Please specify at least one student (e.g. EL001 or John Smith)." },
       consent_requis: { fr: "Vous devez accepter la politique de confidentialité pour transmettre votre demande.", en: "You must accept the privacy policy to submit your request." },
     };
     const entree = DICT[cle];

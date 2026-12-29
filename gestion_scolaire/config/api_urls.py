@@ -7,10 +7,12 @@ from comptes.views_api import (
     DemandeInscriptionViewSet,
     EnseignantViewSet,
     ParentViewSet,
+    changer_mot_de_passe,
     connexion_securisee_view,
     identite_publique_ecole,
     parametres_ecole,
     qui_suis_je,
+    telecharger_sauvegarde,
     tester_envoi_email,
 )
 from communication.views_api import AnnonceViewSet, EvenementViewSet, MessageViewSet, correspondants_messagerie
@@ -61,6 +63,10 @@ urlpatterns = [
     path("token/", connexion_securisee_view, name="api_token_auth"),
     # Identite et role de l'utilisateur connecte (pour adapter le frontend)
     path("whoami/", qui_suis_je, name="qui_suis_je"),
+    # Changement de son propre mot de passe (tous les roles)
+    path("mot-de-passe/", changer_mot_de_passe, name="changer_mot_de_passe"),
+    # Copie complete des donnees de l'ecole (Administrateur)
+    path("sauvegarde/", telecharger_sauvegarde, name="telecharger_sauvegarde"),
     # Configuration de l'etablissement (nom, logo, annee scolaire active...)
     path("parametres/", parametres_ecole, name="parametres_ecole"),
     # Nom + logo de l'ecole, accessible SANS connexion (ecran de connexion)

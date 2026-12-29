@@ -168,6 +168,16 @@ export function creer(ressource, token, donnees) {
   });
 }
 
+export function changerMotDePasse(token, ancien, nouveau) {
+  return requete("mot-de-passe/", token, {
+    method: "POST",
+    body: JSON.stringify({ ancien: ancien, nouveau: nouveau }),
+  });
+}
+export function telechargerSauvegarde(token) {
+  const jour = new Date().toLocaleDateString("fr-CA");
+  return telechargerFichierProtege(API_BASE + "/sauvegarde/", token, "magnificat_" + jour + ".json.gz");
+}
 export function recupererProfil(token) {
   return requete("whoami/", token);
 }

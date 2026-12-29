@@ -76,16 +76,11 @@ def telecharger_bulletin_view(request, bulletin_id):
     if not autorise:
         raise PermissionDenied("Vous n'avez pas accès à ce bulletin.")
 
-    import os
     fichier_manquant = False
     if not bulletin.fichier_pdf:
         fichier_manquant = True
     else:
-        try:
-            if not os.path.exists(bulletin.fichier_pdf.path):
-                fichier_manquant = True
-        except Exception:
-            fichier_manquant = True
+        fichier_manquant = not bulletin.fichier_pdf.storage.exists(bulletin.fichier_pdf.name)
 
     if fichier_manquant:
         try:

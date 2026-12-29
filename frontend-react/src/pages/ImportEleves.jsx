@@ -5,7 +5,7 @@ import { Alerte } from "../components/Widgets.jsx";
 import { telechargerBlob } from "../telecharger.js";
 import { FileSpreadsheet, Download, UploadCloud, CheckCircle2 } from "lucide-react";
 
-const MODELE_CSV = "matricule;nom;prenom;date_naissance;sexe;classe\nMAG-2026-6E01;AGOUVI;Kodjo Yves;2013-05-14;M;6e A\nMAG-2026-6E02;AMOUZOU;Ablamba Grâce;2014-08-19;F;6e A\nMAG-2026-5E01;KODJO;Enyonam Victorine;2012-11-04;F;5e A\n";
+const MODELE_CSV = "matricule;nom;prenom;date_naissance;sexe;classe\nMAG-2026-6E01;MENSAH;Kodjo Yves;2013-05-14;M;6e A\nMAG-2026-6E02;AMOUZOU;Ablamba Grâce;2014-08-19;F;6e A\nMAG-2026-5E01;KODJO;Enyonam Victorine;2012-11-04;F;5e A\n";
 
 function telechargerModele() {
   const fichier = new Blob([MODELE_CSV], { type: "text/csv;charset=utf-8;" });
@@ -130,7 +130,7 @@ export default function ImportEleves({ token }) {
                   overflowX: "auto",
                 }}
               >
-                MAG-2026-6E01;AGOUVI;Kodjo Yves;2013-05-14;M;6e A
+                MAG-2026-6E01;MENSAH;Kodjo Yves;2013-05-14;M;6e A
               </code>
             </div>
           </div>

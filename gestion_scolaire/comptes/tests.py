@@ -116,15 +116,6 @@ class DemandeCongeTests(TestCase):
         self.assertEqual(resp.status_code, 403)
 
 
-class DemoReactTests(TestCase):
-    """Verifie que la page de demonstration React se charge correctement."""
-
-    def test_page_demo_react_accessible(self):
-        resp = self.client.get(reverse("comptes:demo_react"))
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "racine-react")
-
-
 class QuiSuisJeTests(TestCase):
     """Verifie que l'API renvoie le bon role pour chaque type de compte."""
 

@@ -144,7 +144,7 @@ def _envoyer_email_html(gabarit, contexte, sujet, texte_brut, destinataire):
 
         if brevo_key:
             import json, urllib.request
-            sender_email = getattr(settings, "EMAIL_HOST_USER", "komlanagouvi77@gmail.com")
+            sender_email = getattr(settings, "EMAIL_HOST_USER", "")
             req = urllib.request.Request(
                 "https://api.brevo.com/v3/smtp/email",
                 headers={

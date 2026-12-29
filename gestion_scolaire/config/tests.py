@@ -11,11 +11,12 @@ from unittest import mock
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
 from django.db.utils import OperationalError
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -23,7 +24,7 @@ from rest_framework.test import APIClient
 from config.base_donnees import configurer_base
 from communication.models import Message
 from comptes.models import (
-    Administrateur, DemandeConge, DemandeInscription, Enseignant, Parametres, Parent, Utilisateur,
+    Administrateur, DemandeConge, DemandeInscription, Enseignant, FichierStocke, Parametres, Parent, Utilisateur,
 )
 from paiements.models import Paiement, TransactionEnLigne
 from scolarite.models import Bulletin, Classe, Eleve, Matiere, Note
@@ -392,3 +393,183 @@ class BaseDeDonneesTests(SimpleTestCase):
             connexion.ensure_connection.side_effect = OperationalError("hote introuvable")
             with self.assertRaisesMessage(CommandError, "la base de donnees ne repond pas"):
                 call_command("verifier_base")
+
+
+def image_test(taille=(60, 60), format_image="PNG"):
+    from PIL import Image
+    tampon = io.BytesIO()
+    Image.new("RGB", taille, (20, 60, 120)).save(tampon, format=format_image)
+    return tampon.getvalue()
+
+
+def texte_pdf(contenu):
+    """Texte des flux d'un PDF ReportLab."""
+    import base64
+    import zlib
+    morceaux = []
+    for flux in re.findall(rb"stream\r?\n(.*?)endstream", contenu, re.S):
+        try:
+            morceaux.append(zlib.decompress(base64.a85decode(b"<~" + flux.strip(), adobe=True)))
+        except Exception:
+            continue
+    return b"\n".join(morceaux).decode("latin-1")
+
+
+class LivraisonEcoleTests(BaseAudit):
+    """Points indispensables avant de confier l'application a une ecole."""
+
+    def client_de(self, utilisateur):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.get_or_create(user=utilisateur)[0].key)
+        return client
+
+    def ajouter_photo(self, eleve, **options):
+        eleve.photo.save("photo.png", ContentFile(image_test(**options)), save=True)
+        return eleve.photo
+
+    # --- fichiers
+    def test_fichiers_conserves_en_base(self):
+        photo = self.ajouter_photo(self.eleves[0])
+        self.assertTrue(FichierStocke.objects.filter(nom=photo.name).exists())
+        self.assertFalse((Path(settings.MEDIA_ROOT) / photo.name).exists())
+        self.assertTrue(Eleve.objects.get(pk=self.eleves[0].pk).photo.read().startswith(b"\x89PNG"))
+
+    def test_grande_photo_reduite(self):
+        from PIL import Image
+        photo = self.ajouter_photo(self.eleves[0], taille=(3000, 1500))
+        self.assertEqual(Image.open(io.BytesIO(photo.storage.open(photo.name).read())).size, (1000, 500))
+
+    def test_photo_inaccessible_sans_lien_signe(self):
+        photo = self.ajouter_photo(self.eleves[0])
+        autre = self.ajouter_photo(self.eleves[1])
+        self.assertEqual(self.client.get("/media/" + photo.name).status_code, 403)
+        self.assertEqual(self.client.get("/media/" + photo.name + "?s=" + autre.url.split("?s=")[1]).status_code, 403)
+        self.assertEqual(self.client.get("/media/logo_ecole/../" + photo.name).status_code, 404)
+        self.assertEqual(self.client.get(photo.url).status_code, 200)
+        adresse = photo.url
+        with mock.patch("django.core.signing.time.time", return_value=__import__("time").time() + 13 * 3600):
+            self.assertEqual(self.client.get(adresse).status_code, 403)
+
+    def test_logo_reste_public(self):
+        parametres = Parametres.charger()
+        parametres.logo.save("logo.png", ContentFile(image_test()), save=True)
+        self.assertEqual(self.client.get(parametres.logo.url).status_code, 200)
+
+    def test_ancienne_photo_supprimee(self):
+        ancienne = self.ajouter_photo(self.eleves[0]).name
+        nouvelle = self.ajouter_photo(self.eleves[0]).name
+        self.assertFalse(FichierStocke.objects.filter(nom=ancienne).exclude(nom=nouvelle).exists())
+        self.eleves[0].delete()
+        self.assertFalse(FichierStocke.objects.filter(nom=nouvelle).exists())
+
+    def test_cachet_et_signature_reserves_a_l_administrateur(self):
+        for utilisateur, visible in ((self.admin, True), (self.prof, False), (self.parent, False)):
+            donnees = self.client_de(utilisateur).get("/api/parametres/").json()
+            self.assertEqual("cachet" in donnees, visible)
+            self.assertEqual("signature" in donnees, visible)
+
+    # --- mots de passe
+    def test_changer_son_mot_de_passe(self):
+        client = self.client_de(self.parent)
+        url = "/api/mot-de-passe/"
+        self.assertEqual(client.post(url, {"ancien": "faux", "nouveau": "Baobab-Lagune-4471"}).status_code, 400)
+        self.assertEqual(client.post(url, {"ancien": "Test2026!", "nouveau": "12345678"}).status_code, 400)
+        reponse = client.post(url, {"ancien": "Test2026!", "nouveau": "Baobab-Lagune-4471"})
+        self.assertEqual(reponse.status_code, 200)
+        self.parent.refresh_from_db()
+        self.assertTrue(self.parent.check_password("Baobab-Lagune-4471"))
+        self.assertEqual(client.get("/api/whoami/").status_code, 401)  # ancien jeton coupe
+        client.credentials(HTTP_AUTHORIZATION="Token " + reponse.json()["token"])
+        self.assertEqual(client.get("/api/whoami/").status_code, 200)
+
+    def test_mot_de_passe_remplace_par_l_administrateur_deconnecte(self):
+        client_parent = self.client_de(self.parent)
+        reponse = self.client_de(self.admin).patch(f"/api/parents/{self.parent.pk}/", {"password": "Baobab-Lagune-4471"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(client_parent.get("/api/whoami/").status_code, 401)
+
+    def test_enseignant_approuve_sans_classe_attribuee_d_office(self):
+        demande = DemandeInscription.objects.create(
+            type_compte="enseignant", username_souhaite="nouveau.prof", mot_de_passe_hache="x",
+            first_name="Ama", last_name="PROF", specialite="Algebre",
+        )
+        reponse = self.client_de(self.admin).post(f"/api/demandes-acces/{demande.pk}/approuver/")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("classes", reponse.json()["detail"])
+        self.assertEqual(Enseignant.objects.get(username="nouveau.prof").classes.count(), 0)
+
+    # --- sauvegarde
+    def test_sauvegarde_reservee_a_l_administrateur(self):
+        self.assertEqual(self.client_de(self.prof).get("/api/sauvegarde/").status_code, 403)
+        self.assertEqual(self.client_de(self.parent).get("/api/sauvegarde/").status_code, 403)
+        self.assertEqual(APIClient().get("/api/sauvegarde/").status_code, 401)
+
+    # --- bulletin
+    def bulletin(self, **note):
+        from scolarite.services import generer_bulletin
+        Note.objects.create(eleve=self.eleves[0], matiere=self.maths, trimestre=1, type_evaluation="devoir", valeur=12, **note)
+        return texte_pdf(generer_bulletin(self.eleves[0], 1).fichier_pdf.read())
+
+    def test_bulletin_n_invente_rien(self):
+        Enseignant.objects.create_user(username="autre", password="x", first_name="Mauvais", last_name="PROFESSEUR").matieres.add(self.maths)
+        self.prof.matieres.clear()
+        texte = self.bulletin()
+        self.assertIn("DISCIPLINE", texte)
+        for invente in ("DATEY", "HOUESSE", "PROFESSEUR", "Retards : 00", "Punitions : 00"):
+            self.assertNotIn(invente, texte)
+
+    def test_note_saisie_par_l_administration(self):
+        Administrateur.objects.filter(pk=self.admin.pk).update(first_name="Dir", last_name="SECRETAIRE")
+        Enseignant.objects.filter(pk=self.prof.pk).update(first_name="Yao", last_name="PROFMATHS")
+        texte = self.bulletin(enseignant=self.admin)
+        self.assertNotIn("SECRETAIRE", texte)
+        self.assertIn("PROFMATHS", texte)
+
+    def test_bulletin_leger_avec_cachet_et_signature(self):
+        from scolarite.services import generer_bulletin
+        parametres = Parametres.charger()
+        contenu = (Path(settings.BASE_DIR).parent / "logo_officiel_ecole.png").read_bytes()
+        for champ in ("logo", "cachet", "signature"):
+            getattr(parametres, champ).save(champ + ".png", ContentFile(contenu), save=True)
+        self.bulletin()
+        self.assertLess(generer_bulletin(self.eleves[0], 1).fichier_pdf.size, 250_000)
+
+    def test_bulletin_affiche_titulaire_et_parametres(self):
+        Enseignant.objects.filter(pk=self.prof.pk).update(first_name="Yao", last_name="TITULAIRE")
+        self.classe.titulaire = self.prof
+        self.classe.save()
+        Parametres.charger()
+        Parametres.objects.update(telephone="22 00 11 22", nom_signataire="Mme DIRECTRICE")
+        texte = self.bulletin()
+        for attendu in ("TITULAIRE", "22 00 11 22", "DIRECTRICE"):
+            self.assertIn(attendu, texte)
+
+
+class SauvegardeRestaurationTests(TransactionTestCase):
+    def test_sauvegarde_puis_restauration_complete(self):
+        import tempfile
+        classe = Classe.objects.create(nom="6e S", niveau="6e", annee_scolaire="2026-2027")
+        prof = Enseignant.objects.create_user(username="prof_s", password="Test2026!")
+        prof.classes.add(classe)
+        classe.titulaire = prof
+        classe.save()
+        eleve = Eleve.objects.create(matricule="S1", nom="Sauve", prenom="Té", date_naissance=date(2013, 1, 1), sexe="F", classe=classe)
+        eleve.photo.save("photo.png", ContentFile(image_test()), save=True)
+        with tempfile.TemporaryDirectory() as dossier:
+            call_command("sauvegarder", dossier, stdout=io.StringIO())
+            fichier = next(Path(dossier).glob("*.json.gz"))
+            with self.assertRaises(CommandError):
+                call_command("restaurer", str(fichier))
+            eleve.delete()
+            Eleve.objects.create(matricule="INTRUS", nom="X", prenom="Y", date_naissance=date(2013, 1, 1), sexe="M")
+            call_command("restaurer", str(fichier), confirmer=True, stdout=io.StringIO())
+            abime = Path(dossier) / "abime.json"
+            abime.write_text("pas une sauvegarde")
+            with self.assertRaises(Exception):
+                call_command("restaurer", str(abime), confirmer=True, stdout=io.StringIO())
+        restaure = Eleve.objects.get()
+        self.assertEqual((restaure.matricule, restaure.prenom, restaure.classe.titulaire.username), ("S1", "Té", "prof_s"))
+        self.assertTrue(restaure.photo.read().startswith(b"\x89PNG"))
+        self.assertTrue(Enseignant.objects.get().check_password("Test2026!"))
+        # Les numeros automatiques repartent apres les donnees restaurees.
+        Eleve.objects.create(matricule="S2", nom="Suite", prenom="A", date_naissance=date(2013, 1, 1), sexe="M")

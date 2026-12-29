@@ -14,7 +14,6 @@ urlpatterns = [
     path("tableau-de-bord/parent/", views.dashboard_parent, name="dashboard_parent"),
     path("conges/demander/", views.demander_conge_view, name="mes_conges"),
     path("conges/gerer/", views.gerer_conges_view, name="gerer_conges"),
-    path("demo-react/", views.demo_react_view, name="demo_react"),
     path("parametres/modifier/", views.modifier_parametres_view, name="modifier_parametres"),
     path("demande-acces/", views.demande_acces_view, name="demande_acces"),
     path("demandes-acces/gerer/", views.gerer_demandes_acces_view, name="gerer_demandes_acces"),

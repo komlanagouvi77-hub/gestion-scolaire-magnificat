@@ -46,7 +46,7 @@ class ClasseViewSet(viewsets.ModelViewSet):
     Lecture : tout utilisateur connecte. Ecriture : Administrateur uniquement.
     """
 
-    queryset = Classe.objects.all()
+    queryset = Classe.objects.select_related("titulaire")
     serializer_class = ClasseSerializer
     permission_classes = [EstAdministrateurOuLectureSeule]
 
@@ -349,11 +349,7 @@ class BulletinViewSet(FiltresUrlMixin, viewsets.ModelViewSet):
         if not bulletin.fichier_pdf:
             fichier_manquant = True
         else:
-            try:
-                if not os.path.exists(bulletin.fichier_pdf.path):
-                    fichier_manquant = True
-            except Exception:
-                fichier_manquant = True
+            fichier_manquant = not bulletin.fichier_pdf.storage.exists(bulletin.fichier_pdf.name)
 
         if fichier_manquant:
             try:

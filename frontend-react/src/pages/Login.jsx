@@ -291,6 +291,9 @@ export default function Login({ onConnecte, langue, onChangerLangue, sessionExpi
             </button>
           </form>
 
+          <p style={{ textAlign: "center", fontSize: "0.82rem", color: "var(--ink-600, #475569)", margin: "0.9rem 0 0" }}>
+            Mot de passe oublié ? Le secrétariat de l'école peut vous en donner un nouveau.
+          </p>
           <a href="#/demande-acces" className="react-lien-cta">
             <span>Pas encore de compte ?</span>
             <span className="react-lien-cta-action">Demander un accès</span>

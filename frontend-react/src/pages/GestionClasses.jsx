@@ -15,6 +15,8 @@ export default function GestionClasses({ token, anneeActive }) {
   const [nom, setNom] = useState("");
   const [niveau, setNiveau] = useState("");
   const [anneeScolaire, setAnneeScolaire] = useState(anneeActive || "");
+  const [titulaire, setTitulaire] = useState("");
+  const [enseignants, setEnseignants] = useState([]);
   const [message, setMessage] = useState(null);
   const [enCours, setEnCours] = useState(false);
 
@@ -22,14 +24,16 @@ export default function GestionClasses({ token, anneeActive }) {
   const [editNom, setEditNom] = useState("");
   const [editNiveau, setEditNiveau] = useState("");
   const [editAnnee, setEditAnnee] = useState("");
+  const [editTitulaire, setEditTitulaire] = useState("");
   const [enregistrementEnCours, setEnregistrementEnCours] = useState(false);
 
   const chargerListe = function () {
     setStatut("chargement");
-    Promise.all([lister("classes", token), lister("eleves", token)])
+    Promise.all([lister("classes", token), lister("eleves", token), lister("enseignants", token)])
       .then(function (resultats) {
         setClasses(resultats[0] || []);
         setEleves(resultats[1] || []);
+        setEnseignants(resultats[2] || []);
         setStatut("ok");
       })
       .catch(function () {
@@ -60,10 +64,12 @@ export default function GestionClasses({ token, anneeActive }) {
         nom: nom.trim(),
         niveau: niveau.trim(),
         annee_scolaire: anneeScolaire.trim(),
+        titulaire: titulaire || null,
       });
       setMessage({ type: "succes", texte: "Classe créée avec succès." });
       setNom("");
       setNiveau("");
+      setTitulaire("");
       setAnneeScolaire(anneeActive || "");
       chargerListe();
     } catch (err) {
@@ -77,6 +83,7 @@ export default function GestionClasses({ token, anneeActive }) {
     setEditNom(c.nom);
     setEditNiveau(c.niveau);
     setEditAnnee(c.annee_scolaire);
+    setEditTitulaire(c.titulaire || "");
   };
 
   const annulerEdition = function () {
@@ -90,6 +97,7 @@ export default function GestionClasses({ token, anneeActive }) {
         nom: editNom.trim(),
         niveau: editNiveau.trim(),
         annee_scolaire: editAnnee.trim(),
+        titulaire: editTitulaire || null,
       });
       setIdEnEdition(null);
       chargerListe();
@@ -112,6 +120,10 @@ export default function GestionClasses({ token, anneeActive }) {
       setMessage({ type: "erreur", texte: "Suppression impossible (des élèves y sont peut-être encore rattachés)." });
     }
   };
+
+  const optionsTitulaire = [<option key="aucun" value="">Aucun</option>].concat(enseignants.map(function (e) {
+    return <option key={e.id} value={e.id}>{((e.last_name || "") + " " + (e.first_name || "")).trim() || e.username}</option>;
+  }));
 
   return (
     <>
@@ -172,6 +184,20 @@ export default function GestionClasses({ token, anneeActive }) {
               />
             </div>
 
+            <div className="mag-field" style={{ margin: 0 }}>
+              <label htmlFor="cls-titulaire" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569" }}>
+                Professeur titulaire
+              </label>
+              <select
+                id="cls-titulaire"
+                value={titulaire}
+                onChange={function (e) { setTitulaire(e.target.value); }}
+                style={{ width: "100%", padding: "0.55rem 0.75rem", border: "1px solid var(--line, #CBD5E1)", borderRadius: "6px", fontSize: "0.85rem" }}
+              >
+                {optionsTitulaire}
+              </select>
+            </div>
+
             <div>
               <button
                 type="submit"
@@ -198,17 +224,18 @@ export default function GestionClasses({ token, anneeActive }) {
           <table className="mag-table mag-table-pro">
             <thead>
               <tr>
-                <th style={{ width: "24%" }}>Nom</th>
-                <th style={{ width: "18%" }}>Niveau</th>
-                <th style={{ width: "22%" }}>Année scolaire</th>
-                <th style={{ width: "20%" }}>Élèves inscrits</th>
+                <th style={{ width: "18%" }}>Nom</th>
+                <th style={{ width: "13%" }}>Niveau</th>
+                <th style={{ width: "16%" }}>Année scolaire</th>
+                <th style={{ width: "22%" }}>Titulaire</th>
+                <th style={{ width: "15%" }}>Élèves inscrits</th>
                 <th style={{ width: "16%", textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {classes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", color: "var(--ink-600)", padding: "2rem" }}>
+                  <td colSpan={6} style={{ textAlign: "center", color: "var(--ink-600)", padding: "2rem" }}>
                     Aucune classe créée pour le moment.
                   </td>
                 </tr>
@@ -242,6 +269,16 @@ export default function GestionClasses({ token, anneeActive }) {
                             onChange={function (e) { setEditAnnee(e.target.value); }}
                             style={{ width: "100%", padding: "0.35rem 0.5rem", borderRadius: "4px", border: "1px solid var(--line)" }}
                           />
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Professeur titulaire"
+                            value={editTitulaire}
+                            onChange={function (e) { setEditTitulaire(e.target.value); }}
+                            style={{ width: "100%", padding: "0.35rem 0.5rem", borderRadius: "4px", border: "1px solid var(--line)" }}
+                          >
+                            {optionsTitulaire}
+                          </select>
                         </td>
                         <td>
                           <span style={{ fontWeight: 600, color: "#334155" }}>
@@ -281,6 +318,7 @@ export default function GestionClasses({ token, anneeActive }) {
                         </span>
                       </td>
                       <td style={{ color: "#475569" }}>{c.annee_scolaire}</td>
+                      <td style={{ color: "#475569" }}>{c.titulaire_nom || "Non défini"}</td>
                       <td>
                         <span style={{ fontWeight: 600, color: "#334155" }}>
                           {nbEleves} élève{nbEleves > 1 ? "s" : ""}

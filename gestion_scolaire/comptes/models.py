@@ -82,6 +82,22 @@ class Parent(Utilisateur):
         super().save(*args, **kwargs)
 
 
+class FichierStocke(models.Model):
+    """Contenu d'un fichier televerse (voir config/stockage.py)."""
+
+    nom = models.CharField(max_length=255, unique=True)
+    contenu = models.BinaryField()
+    taille = models.PositiveIntegerField()
+    date_modification = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Fichier"
+        verbose_name_plural = "Fichiers"
+
+    def __str__(self):
+        return self.nom
+
+
 class DemandeConge(models.Model):
     """Demande de conge d'un membre du personnel (Enseignant ou Administrateur)."""
 

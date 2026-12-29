@@ -1,14 +1,15 @@
 """
 URL configuration for config project.
 """
+import mimetypes
 from pathlib import Path
 
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound, HttpResponseRedirect
 from django.urls import include, path, re_path
-from django.views.static import serve as servir_fichier_media
+from django.core.files.storage import default_storage
+from config.stockage import DOSSIER_PUBLIC, lien_valide
 from scolarite.views import verifier_bulletin_public_view
 
 
@@ -53,6 +54,25 @@ def servir_service_worker(request):
     if not sw_js.exists():
         return HttpResponseNotFound("Service worker non compile.")
     return HttpResponse(sw_js.read_text(encoding="utf-8"), content_type="application/javascript")
+
+
+def servir_media(request, path):
+    """
+    Seul le logo est public. Photos d'eleves, cachet et signatures exigent un
+    lien signe, delivre par l'application aux personnes autorisees (12 h).
+    """
+    if ".." in path:
+        return HttpResponseNotFound("Fichier introuvable.")
+    if not path.startswith(DOSSIER_PUBLIC) and not lien_valide(path, request.GET.get("s")):
+        return HttpResponseForbidden("Lien expiré ou non autorisé. Ouvrez ce fichier depuis l'application.")
+    try:
+        fichier = default_storage.open(path)
+    except (OSError, ValueError):
+        return HttpResponseNotFound("Fichier introuvable.")
+    reponse = HttpResponse(fichier.read(), content_type=mimetypes.guess_type(path)[0] or "application/octet-stream")
+    reponse["Cache-Control"] = "public, max-age=3600" if path.startswith(DOSSIER_PUBLIC) else "private, max-age=3600"
+    reponse["X-Content-Type-Options"] = "nosniff"
+    return reponse
 
 
 def bulletin_direct_bloque(request, chemin_fichier):
@@ -113,29 +133,7 @@ urlpatterns = [
     path('verifier/bulletin/<int:bulletin_id>/<str:code>/', verifier_bulletin_public_view, name='verifier_bulletin_code'),
     path('verifier/bulletin/<int:bulletin_id>/', verifier_bulletin_public_view, name='verifier_bulletin_racine'),
 
-    # Doit rester AVANT le static(MEDIA_URL...) ci-dessous : Django essaie
-    # les urlpatterns dans l'ordre, donc toute requete vers media/bulletins/...
-    # est interceptee ici et bloquee, avant d'atteindre le serveur de
-    # fichiers generique qui, lui, servirait n'importe quel fichier media
-    # sans verification.
+    # AVANT la route generique : les bulletins verifient les droits de la personne.
     re_path(r'^media/bulletins/(?P<chemin_fichier>.*)$', bulletin_direct_bloque),
+    re_path(r'^media/(?P<path>.*)$', servir_media),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-else:
-    # static() de Django refuse deliberement de generer une route en dehors
-    # de DEBUG=True (voir sa source), donc sans ce bloc, le logo de
-    # l'ecole, les photos d'eleves, le cachet et la signature ne seraient
-    # JAMAIS servis en production - 404 systematique, alors meme que les
-    # fichiers existent bien sur le disque et sont references en base.
-    # django.views.static.serve n'est pas le plus performant qui soit (pas
-    # de cache HTTP avance, pas de CDN), mais c'est le service correct et
-    # suffisant a l'echelle de cette application ; migrer vers un stockage
-    # objet (S3-compatible) resterait la prochaine etape si le trafic media
-    # devenait consequent. Les bulletins restent exclus de cette route (voir
-    # le blocage plus haut) : ils passent uniquement par le telechargement
-    # protege qui verifie les droits de l'utilisateur.
-    urlpatterns += [
-        re_path(r'^media/(?P<path>.*)$', servir_fichier_media, {'document_root': settings.MEDIA_ROOT}),
-    ]

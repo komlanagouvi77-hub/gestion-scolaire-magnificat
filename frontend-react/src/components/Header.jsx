@@ -35,7 +35,7 @@ export default function Header({
 
       <div className="react-header-droite">
         <div className="react-header-utilisateur">
-          <span className="react-header-nom">{utilisateur}</span>
+          <a className="react-header-nom" href="#/mon-compte" title="Mon compte et mot de passe">{utilisateur}</a>
           <span className="react-header-separateur">|</span>
           <button
             type="button"

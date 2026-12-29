@@ -14,6 +14,10 @@ class Classe(models.Model):
     nom = models.CharField(max_length=50)
     niveau = models.CharField(max_length=50, help_text="Ex: 6e, 5e, 4e, 3e, 2nde, 1ere, Terminale")
     annee_scolaire = models.CharField(max_length=9, help_text="Ex: 2026-2027")
+    titulaire = models.ForeignKey(
+        "comptes.Enseignant", on_delete=models.SET_NULL, null=True, blank=True, related_name="classes_titulaire",
+        help_text="Professeur titulaire, dont le nom et la signature figurent sur les bulletins.",
+    )
 
     class Meta:
         unique_together = ("nom", "annee_scolaire")

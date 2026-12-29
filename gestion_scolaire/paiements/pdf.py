@@ -237,7 +237,7 @@ def generer_pdf_recu_paiement(paiement):
     elements.append(Spacer(1, 0.2 * cm))
 
     # Pied de page sécurisé
-    elements.append(Paragraph("Document officiel informatisé — Complexe Scolaire Magnificat — Lomé, Togo. Vérifiable auprès de la direction.", style_pied))
+    elements.append(Paragraph("Document officiel informatisé — " + infos["nom_complet"] + ". Vérifiable auprès de la direction.", style_pied))
 
     doc.build(elements)
     buffer.seek(0)

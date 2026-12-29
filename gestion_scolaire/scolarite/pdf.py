@@ -13,72 +13,36 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.graphics.shapes import Drawing
 from reportlab.graphics.barcode.qr import QrCodeWidget
 
+from config.stockage import copie_locale
+
 from .calculs import calculer_moyenne_matiere, calculer_detail_matiere, formater_note
 
-LOGO_PATH_DEFAUT = os.path.join(settings.BASE_DIR, "static", "icons", "icon-512.png")
-
-# Enseignants officiels du Complexe Scolaire Magnificat (pour repli si non assigné en base)
-ENSEIGNANTS_OFFICIELS_MAGNIFICAT = {
-    "francais": "MENSAH Atakuma Komi",
-    "anglais": "GBODZISI Yawo Joseph",
-    "histoire": "AHOLOU Yawa Thérèse",
-    "geographie": "AHOLOU Yawa Thérèse",
-    "ecm": "AHOLOU Yawa Thérèse",
-    "math": "DATEY-AMOUSSOU T. G",
-    "physique": "ADJEODA Claude",
-    "chimie": "ADJEODA Claude",
-    "technologie": "ADJEODA Claude",
-    "svt": "AZIABLI Demanya K.",
-    "enseignement biblique": "ACAYO Fiona",
-    "biblique": "ACAYO Fiona",
-    "eps": "AKOH Amidou",
-}
+LOGO_PATH_DEFAUT = os.path.join(settings.BASE_DIR, "static", "icons", "icon-192.png")
 
 
 def _obtenir_infos_ecole():
-    """
-    Recupere les informations de l'ecole avec repli sur les donnees officielles
-    du Complexe Scolaire Magnificat.
-    """
+    """Coordonnees imprimees sur les documents, telles que saisies dans Parametres."""
     from comptes.models import Parametres
 
     parametres = Parametres.charger()
-
-    chemin_logo = LOGO_PATH_DEFAUT
-    if parametres.logo:
-        try:
-            if os.path.exists(parametres.logo.path):
-                chemin_logo = parametres.logo.path
-        except Exception:
-            chemin_logo = LOGO_PATH_DEFAUT
-
-    chemin_cachet = None
-    if parametres.cachet:
-        try:
-            if os.path.exists(parametres.cachet.path):
-                chemin_cachet = parametres.cachet.path
-        except Exception:
-            chemin_cachet = None
-
-    chemin_signature = None
-    if parametres.signature:
-        try:
-            if os.path.exists(parametres.signature.path):
-                chemin_signature = parametres.signature.path
-        except Exception:
-            chemin_signature = None
-
+    contact = " - ".join(
+        morceau for morceau in (
+            f"Tél : {parametres.telephone}" if parametres.telephone else "",
+            parametres.adresse,
+            f"Email : {parametres.email}" if parametres.email else "",
+        ) if morceau
+    )
     return {
         "nom_court": "C P L MAGNIFICAT",
-        "nom_complet": "Complexe Scolaire Magnificat",
-        "contact": "Tél : (+228) 92190256-92635585-99488821 - 08 BP 80213 Lomé 08 - Email: collegemagnificat2024@gmail.com",
+        "nom_complet": parametres.nom_ecole or "Complexe Scolaire Magnificat",
+        "contact": contact,
         "devise": "-- Trust & Obey --",
-        "logo": chemin_logo,
-        "cachet": chemin_cachet,
-        "signature": chemin_signature,
-        "nom_directeur": parametres.nom_signataire or "HOUESSE Komi",
+        "logo": copie_locale(parametres.logo) or LOGO_PATH_DEFAUT,
+        "cachet": copie_locale(parametres.cachet),
+        "signature": copie_locale(parametres.signature),
+        "nom_directeur": parametres.nom_signataire,
         "titre_signataire": parametres.titre_signataire or "Le Directeur",
-        "annee_scolaire": parametres.annee_scolaire_active or "2025-2026",
+        "annee_scolaire": parametres.annee_scolaire_active,
     }
 
 
@@ -120,16 +84,12 @@ def _resoudre_nom_prof(matiere, notes_matiere, classe=None):
     Determine avec certitude le nom reel du professeur pour la matiere :
     1. Sur l'une des notes saisies
     2. Sur le cours de l'emploi du temps de la classe
-    3. Sur les enseignants assignes a la matiere
-    4. Sur l'equipe pedagogique officielle du Complexe Scolaire Magnificat
+    3. Sur les enseignants assignes a la matiere DANS cette classe
     """
     for n in sorted(notes_matiere, key=lambda x: x.date_saisie, reverse=True):
-        if n.enseignant is not None:
-            fn = n.enseignant.get_full_name()
-            if fn:
-                return fn
-            if n.enseignant.username:
-                return n.enseignant.username
+        # Une note saisie par l'administration ne fait pas d'elle le professeur.
+        if n.enseignant is not None and hasattr(n.enseignant, "enseignant"):
+            return n.enseignant.get_full_name() or n.enseignant.username
 
     if classe:
         try:
@@ -149,8 +109,6 @@ def _resoudre_nom_prof(matiere, notes_matiere, classe=None):
         prof = None
         if classe:
             prof = Enseignant.objects.filter(matieres=matiere, classes=classe).first()
-        if not prof:
-            prof = Enseignant.objects.filter(matieres=matiere).first()
         if prof:
             fn = prof.get_full_name()
             if fn:
@@ -160,13 +118,8 @@ def _resoudre_nom_prof(matiere, notes_matiere, classe=None):
     except Exception:
         pass
 
-    # Repli sur l'equipe officielle Magnificat selon la matiere
-    nom_mat_lower = matiere.nom.lower()
-    for cle, nom in ENSEIGNANTS_OFFICIELS_MAGNIFICAT.items():
-        if cle in nom_mat_lower:
-            return nom
-
-    return "DATEY-AMOUSSOU T. G"
+    # Aucun enseignant connu : la case reste vide, jamais un nom suppose.
+    return ""
 
 
 def _resoudre_enseignant_info(matiere, notes_matiere, classe=None):
@@ -200,15 +153,9 @@ def _resoudre_enseignant_info(matiere, notes_matiere, classe=None):
         if not prof_obj:
             if classe:
                 prof_obj = Enseignant.objects.filter(matieres=matiere, classes=classe).first()
-            if not prof_obj:
-                prof_obj = Enseignant.objects.filter(matieres=matiere).first()
 
         if prof_obj and getattr(prof_obj, "signature", None):
-            try:
-                if os.path.exists(prof_obj.signature.path):
-                    chemin_signature = prof_obj.signature.path
-            except Exception:
-                chemin_signature = None
+            chemin_signature = copie_locale(prof_obj.signature)
     except Exception:
         chemin_signature = None
 
@@ -300,8 +247,9 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
     photo_flowable = None
     if getattr(eleve, "photo", None):
         try:
-            if os.path.exists(eleve.photo.path):
-                photo_flowable = Image(eleve.photo.path, width=2.0 * cm, height=2.4 * cm)
+            chemin_photo = copie_locale(eleve.photo)
+            if chemin_photo:
+                photo_flowable = Image(chemin_photo, width=2.0 * cm, height=2.4 * cm, kind="proportional")
         except Exception:
             photo_flowable = None
 
@@ -459,14 +407,14 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
         if detail["note_definitive"] is not None:
             total_notes_definitive += detail["note_definitive"]
 
-        # Signature : image numerisee si disponible, sinon paraphe stylise discret
+        # Signature : image numerisee si disponible
         if sig_path:
             try:
-                signature_cell = Image(sig_path, width=1.4 * cm, height=0.55 * cm)
+                signature_cell = Image(sig_path, width=1.4 * cm, height=0.55 * cm, kind="proportional")
             except Exception:
-                signature_cell = "✔"
+                signature_cell = ""
         else:
-            signature_cell = "✔"
+            signature_cell = ""  # case a signer a la main
 
         ligne = [
             f"{idx:02d}. {matiere.nom}",
@@ -616,13 +564,14 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
 
     # --- 3. LES 3 ENCADRES DE PIED DE PAGE ---
     # Encadre 1 : DISCIPLINE + QR CODE (6.2 cm)
+    # Seules les absences sont suivies dans l'application ; le reste est rempli a la main.
     discipline_lignes = [
         "<b>DISCIPLINE</b>",
-        "Retards : 00",
+        "Retards : ........",
         f"Absences : {nb_absences:02d}",
-        "Punitions : 00",
-        "Exclusions : 00",
-        "Avert. blâme (Trav/Disc) : Néant",
+        "Punitions : ........",
+        "Exclusions : ........",
+        "Avert. blâme (Trav/Disc) : ........",
     ]
     disc_p = Paragraph(
         "<br/>".join(discipline_lignes),
@@ -653,38 +602,42 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
     date_jour = datetime.now().strftime("%d/%m/%Y")
     lieu_date = f"Lomé, le {date_jour}"
 
-    titulaire_nom = "DATEY-AMOUSSOU T. G"
+    # Titulaire choisi dans la page Classes ; a defaut, case vide a signer a la main.
+    titulaire = classe.titulaire if classe else None
+    titulaire_nom = (titulaire.get_full_name() or titulaire.username) if titulaire else ""
     titulaire_sig_flowable = ""
-    if classe:
+    chemin_titulaire = copie_locale(titulaire.signature) if titulaire else None
+    if chemin_titulaire:
         try:
-            from .models import Cours
-            c_tit = Cours.objects.filter(classe=classe).select_related("enseignant").first()
-            if c_tit and c_tit.enseignant:
-                fn = c_tit.enseignant.get_full_name()
-                if fn:
-                    titulaire_nom = fn
-                ens_obj = getattr(c_tit.enseignant, "enseignant", c_tit.enseignant)
-                if getattr(ens_obj, "signature", None):
-                    if os.path.exists(ens_obj.signature.path):
-                        titulaire_sig_flowable = Image(ens_obj.signature.path, width=2.4 * cm, height=1.2 * cm)
+            titulaire_sig_flowable = Image(chemin_titulaire, width=2.4 * cm, height=1.2 * cm, kind="proportional")
         except Exception:
-            pass
+            titulaire_sig_flowable = ""
 
     cachet_flowable = ""
     if infos_ecole.get("cachet"):
         try:
-            cachet_flowable = Image(infos_ecole["cachet"], width=2.0 * cm, height=1.6 * cm)
+            cachet_flowable = Image(infos_ecole["cachet"], width=2.0 * cm, height=1.6 * cm, kind="proportional")
         except Exception:
             cachet_flowable = ""
 
     signature_flowable = ""
     if infos_ecole.get("signature"):
         try:
-            signature_flowable = Image(infos_ecole["signature"], width=2.4 * cm, height=1.2 * cm)
+            signature_flowable = Image(infos_ecole["signature"], width=2.4 * cm, height=1.2 * cm, kind="proportional")
         except Exception:
             signature_flowable = ""
 
-    signataire_nom = infos_ecole.get("nom_directeur", "HOUESSE Komi")
+    if signature_flowable and cachet_flowable:
+        cachet_et_signature = Table([[cachet_flowable, signature_flowable]], colWidths=[2.3 * cm, 2.6 * cm])
+        cachet_et_signature.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]))
+    else:
+        cachet_et_signature = signature_flowable or cachet_flowable
+
+    signataire_nom = infos_ecole["nom_directeur"]
 
     cell_signatures = Table(
         [
@@ -694,7 +647,7 @@ def generer_pdf_bulletin(bulletin, notes_par_matiere, stats_classe, appreciation
             ],
             [
                 titulaire_sig_flowable,
-                signature_flowable if signature_flowable else cachet_flowable,
+                cachet_et_signature,
             ],
             [
                 Paragraph(titulaire_nom, ParagraphStyle("TitNom", fontSize=6.5, leading=7.5, alignment=TA_CENTER, fontName="Helvetica-Bold")),

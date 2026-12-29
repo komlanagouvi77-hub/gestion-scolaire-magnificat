@@ -1,5 +1,6 @@
 import re
 from rest_framework import serializers
+from rest_framework.authtoken.models import Token
 
 from .models import DemandeConge, DemandeInscription, Enseignant, Parametres, Parent, Utilisateur
 
@@ -269,6 +270,7 @@ class EnseignantSerializer(serializers.ModelSerializer):
             setattr(instance, champ, valeur)
         if mot_de_passe:
             instance.set_password(mot_de_passe)
+            Token.objects.filter(user=instance).delete()  # deconnecte les appareils deja ouverts
         instance.save()
         if matieres is not None:
             instance.matieres.set(matieres)
@@ -308,6 +310,7 @@ class ParentSerializer(serializers.ModelSerializer):
             setattr(instance, champ, valeur)
         if mot_de_passe:
             instance.set_password(mot_de_passe)
+            Token.objects.filter(user=instance).delete()  # deconnecte les appareils deja ouverts
         instance.save()
         if eleves is not None:
             instance.eleves.set(eleves)

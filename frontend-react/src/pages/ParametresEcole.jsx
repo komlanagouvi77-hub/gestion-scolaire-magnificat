@@ -1,16 +1,17 @@
 // src/pages/ParametresEcole.jsx
 import { useState, useEffect } from "react";
-import { obtenirParametres, modifierParametres, modifierParametresAvecLogo } from "../api.js";
+import { obtenirParametres, modifierParametres, modifierParametresAvecLogo, telechargerSauvegarde } from "../api.js";
 import { Alerte } from "../components/Widgets.jsx";
 import LogoEcole from "../components/LogoEcole.jsx";
 import Spinner from "../components/Spinner.jsx";
-import { Building2, GraduationCap } from "lucide-react";
+import { Building2, DatabaseBackup, GraduationCap, Stamp } from "lucide-react";
 
 export default function ParametresEcole({ token, onEnregistre }) {
   const [donnees, setDonnees] = useState(null);
   const [statut, setStatut] = useState("chargement");
   const [message, setMessage] = useState(null);
   const [nouveauLogo, setNouveauLogo] = useState(null);
+  const [sauvegardeEnCours, setSauvegardeEnCours] = useState(false);
   const [enregistrementEnCours, setEnregistrementEnCours] = useState(false);
 
   useEffect(function () {
@@ -28,6 +29,19 @@ export default function ParametresEcole({ token, onEnregistre }) {
     const copie = Object.assign({}, donnees);
     copie[champ] = valeur;
     setDonnees(copie);
+  };
+
+  const sauvegarder = async function () {
+    setMessage(null);
+    setSauvegardeEnCours(true);
+    try {
+      await telechargerSauvegarde(token);
+      setMessage({ type: "succes", texte: "Sauvegarde téléchargée. Conservez ce fichier en lieu sûr : il contient toutes les données de l'école." });
+    } catch (err) {
+      setMessage({ type: "erreur", texte: err.message });
+    }
+    setSauvegardeEnCours(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const soumettre = async function (evt) {
@@ -454,6 +468,34 @@ export default function ParametresEcole({ token, onEnregistre }) {
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div className="mag-grid-2col-equal react-fade-in" style={{ marginTop: "1.25rem" }}>
+            <div className="mag-card" style={{ padding: "1.25rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "1rem" }}>
+                <DatabaseBackup size={18} aria-hidden="true" /> <span>Sauvegarde des données</span>
+              </div>
+              <p style={{ fontSize: "0.88rem", color: "var(--ink-600)", marginTop: 0 }}>
+                Téléchargez chaque semaine une copie complète : élèves, notes, paiements, comptes et photos.
+              </p>
+              <p style={{ fontSize: "0.88rem", color: "var(--ink-600)" }}>
+                Ce fichier est confidentiel. Gardez-le sur une clé USB ou un disque de la direction, jamais dans une messagerie.
+              </p>
+              <button type="button" className="mag-btn-primary" onClick={sauvegarder} disabled={sauvegardeEnCours}>
+                {sauvegardeEnCours ? <span className="react-spinner"></span> : "Télécharger une sauvegarde"}
+              </button>
+            </div>
+
+            <div className="mag-card" style={{ padding: "1.25rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: 700, marginBottom: "1rem" }}>
+                <Stamp size={18} aria-hidden="true" /> <span>Cachet et signature</span>
+              </div>
+              <p style={{ fontSize: "0.88rem", color: "var(--ink-600)", marginTop: 0 }}>
+                Le cachet, la signature et le nom du signataire imprimés sur les bulletins et les reçus se règlent dans
+                la page Bulletins, onglet « Configuration du visuel ».
+              </p>
+              <a className="mag-btn-lien" href="#/bulletins">Ouvrir la page Bulletins</a>
             </div>
           </div>
         </form>

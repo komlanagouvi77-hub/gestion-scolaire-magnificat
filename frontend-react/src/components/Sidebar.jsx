@@ -157,6 +157,17 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, annee
 
         <button
           type="button"
+          className={"react-nav-link" + (pageActive === "mon-compte" ? " actif" : "")}
+          onClick={function () { naviguerVers("mon-compte"); }}
+          title={replie ? "Mon compte" : undefined}
+          aria-label={replie ? "Mon compte" : undefined}
+          aria-current={pageActive === "mon-compte" ? "page" : undefined}
+        >
+          <span className="react-nav-icone"><IconeCle /></span>
+          {!replie ? "Mon compte" : null}
+        </button>
+        <button
+          type="button"
           className="react-sidebar-deconnexion"
           onClick={onDeconnexion}
           aria-label={replie ? traduire("Déconnexion") : undefined}

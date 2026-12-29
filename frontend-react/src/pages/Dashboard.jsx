@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import PremiersPas from "../components/PremiersPas.jsx";
 import { lister, obtenirStatistiquesGlobales, recupererProfil } from "../api.js";
 import { Alerte, CarteStat, GraphiqueBarres } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
@@ -426,6 +427,7 @@ export default function Dashboard({ token, role, utilisateur, parametres }) {
                 : statsGlobales.demandes_acces_en_attente + " demandes d'accès attendent votre validation"}
             </a>
           ) : null}
+          {estAdmin && eleves.donnees.length === 0 ? <PremiersPas /> : null}
           {/* Ligne 1 : 4 cartes simples, sobres, uniformes */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem", marginBottom: "1.2rem" }}>
             {estAdmin ? (

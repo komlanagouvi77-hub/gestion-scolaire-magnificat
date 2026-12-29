@@ -31,6 +31,7 @@ const GestionAbsences = lazy(function () { return import("./pages/GestionAbsence
 const Evenements = lazy(function () { return import("./pages/Evenements.jsx"); });
 const GestionConges = lazy(function () { return import("./pages/GestionConges.jsx"); });
 const SituationFinanciere = lazy(function () { return import("./pages/SituationFinanciere.jsx"); });
+const MonCompte = lazy(function () { return import("./pages/MonCompte.jsx"); });
 const FicheEleve = lazy(function () { return import("./pages/FicheEleve.jsx"); });
 
 function lirePageDepuisUrl() {
@@ -149,6 +150,8 @@ export default function App() {
     contenuPage = <Dashboard token={token} role={role} utilisateur={utilisateur} parametres={parametres} />;
   } else if (page === "eleves") {
     contenuPage = <ElevesParClasse token={token} role={role} />;
+  } else if (page === "mon-compte") {
+    contenuPage = <MonCompte token={token} utilisateur={utilisateur} onNouveauToken={function (t) { enregistrerSession(t, utilisateur, role); setToken(t); }} />;
   } else if (page === "annonces") {
     contenuPage = <Annonces token={token} role={role} />;
   } else if (page === "parametres") {
@@ -196,7 +199,7 @@ export default function App() {
   const nomEcole = parametres ? parametres.nom_ecole : null;
 
   const onglets = ONGLETS_PAR_ROLE[role] || ["dashboard"];
-  const acces_autorise = page === "dashboard" || onglets.indexOf(page) !== -1 || page.indexOf("fiche-eleve/") === 0
+  const acces_autorise = page === "dashboard" || page === "mon-compte" || onglets.indexOf(page) !== -1 || page.indexOf("fiche-eleve/") === 0
     || (role === "administrateur" && (page === "paiements" || page === "paiements-gestion"));
   const page_connue = page.indexOf("fiche-eleve/") === 0 || page === "paiements"
     || Object.values(ONGLETS_PAR_ROLE).some(function (liste) { return liste.indexOf(page) !== -1; });

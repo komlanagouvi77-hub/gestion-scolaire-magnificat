@@ -1,6 +1,13 @@
+import logging
+import tempfile
 import time
 import unicodedata
+
+from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.http import FileResponse
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.serializers import AuthTokenSerializer
@@ -14,6 +21,8 @@ from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 
 from django.shortcuts import get_object_or_404
+
+from config.sauvegarde import ecrire_sauvegarde
 
 
 def sans_accents(texte):
@@ -212,10 +221,59 @@ def parametres_ecole(request):
         serializer = ParametresSerializer(parametres, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+        return Response(ParametresSerializer(parametres, context={"request": request}).data)
 
-    serializer = ParametresSerializer(parametres, context={"request": request})
-    return Response(serializer.data)
+    donnees = ParametresSerializer(parametres, context={"request": request}).data
+    if not hasattr(request.user, "administrateur"):
+        # Le cachet et la signature du directeur permettraient de fabriquer un faux document.
+        donnees.pop("cachet")
+        donnees.pop("signature")
+    return Response(donnees)
+
+
+@extend_schema(
+    request=inline_serializer(name="ChangementMotDePasse", fields={
+        "ancien": serializers.CharField(), "nouveau": serializers.CharField(),
+    }),
+    responses=inline_serializer(name="NouveauJeton", fields={"token": serializers.CharField()}),
+)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def changer_mot_de_passe(request):
+    """Change son propre mot de passe, deconnecte les autres appareils et renvoie un nouveau jeton."""
+    utilisateur = request.user
+    cle = f"mdp_tentatives_{utilisateur.pk}"
+    if cache.get(cle, 0) >= 5:
+        return Response({"detail": "Trop de tentatives. Réessayez dans 5 minutes."}, status=429)
+    if not utilisateur.check_password(str(request.data.get("ancien", ""))):
+        cache.set(cle, cache.get(cle, 0) + 1, timeout=300)
+        return Response({"detail": "Le mot de passe actuel est incorrect."}, status=400)
+    nouveau = str(request.data.get("nouveau", ""))
+    if utilisateur.check_password(nouveau):
+        return Response({"detail": "Choisissez un mot de passe différent de l'actuel."}, status=400)
+    try:
+        validate_password(nouveau, user=utilisateur)
+    except ValidationError as erreur:
+        return Response({"detail": " ".join(erreur.messages)}, status=400)
+    utilisateur.set_password(nouveau)
+    utilisateur.save(update_fields=["password"])
+    cache.delete(cle)
+    Token.objects.filter(user=utilisateur).delete()
+    return Response({"token": Token.objects.create(user=utilisateur).key})
+
+
+@extend_schema(responses={(200, "application/gzip"): bytes})
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def telecharger_sauvegarde(request):
+    """Copie complete et confidentielle des donnees, reservee a l'Administrateur."""
+    _verifier_administrateur(request)
+    fichier = tempfile.TemporaryFile()
+    ecrire_sauvegarde(fichier)
+    fichier.seek(0)
+    logging.getLogger("django.request").info("Sauvegarde telechargee par %s", request.user.username)
+    nom = f"magnificat_{timezone.localtime():%Y-%m-%d_%Hh%M}.json.gz"
+    return FileResponse(fichier, as_attachment=True, filename=nom, content_type="application/gzip")
 
 
 @extend_schema(responses=inline_serializer(name="IdentitePubliqueEcole", fields={
@@ -460,21 +518,14 @@ class DemandeInscriptionViewSet(viewsets.ModelViewSet):
             compte.password = demande.mot_de_passe_hache
             compte.save()
 
-            # Lier automatiquement la matiere et les classes par defaut
-            from scolarite.models import Matiere, Classe
+            # Relie la matiere annoncee. Les classes, elles, sont toujours choisies par
+            # l'administrateur : elles donnent acces aux dossiers des eleves.
+            from scolarite.models import Matiere
             if demande.specialite:
                 spec_norm = sans_accents(demande.specialite)
                 mats = [m for m in Matiere.objects.all() if spec_norm in sans_accents(m.nom) or sans_accents(m.nom) in spec_norm]
                 if mats:
                     compte.matieres.set(mats)
-            if not compte.classes.exists():
-                classes_cible = Classe.objects.filter(nom__in=["6e A", "5e A", "4e A"])
-                if classes_cible.exists():
-                    compte.classes.set(classes_cible)
-                else:
-                    classes_dispos = Classe.objects.all()
-                    if classes_dispos.exists():
-                        compte.classes.set(classes_dispos[:3])
         else:
             from scolarite.models import Eleve
             compte = Parent(
@@ -495,6 +546,10 @@ class DemandeInscriptionViewSet(viewsets.ModelViewSet):
             msg = f"Compte créé pour {demande.username_souhaite}. Un e-mail de confirmation a été envoyé à {demande.email}."
         else:
             msg = f"Compte créé pour {demande.username_souhaite}. E-mail non délivré : {err_email}"
+        if demande.type_compte == DemandeInscription.TYPE_ENSEIGNANT:
+            msg += " Attribuez-lui maintenant ses classes dans la page Enseignants."
+        elif not compte.eleves.exists():
+            msg += " Aucun enfant n'a été reconnu : rattachez-le dans la page Parents."
         return Response({"detail": msg, "email_envoye": succes_email}, status=200)
 
     @action(detail=True, methods=["post"], url_path="refuser")
@@ -553,10 +608,10 @@ def tester_envoi_email(request):
     if not demande:
         demande = DemandeInscription(
             type_compte=DemandeInscription.TYPE_ENSEIGNANT,
-            first_name="Georges",
-            last_name="AGOUVI",
-            username_souhaite="prof.georges.test",
-            email=settings.EMAIL_HOST_USER or "komlanagouvi77@gmail.com",
+            first_name="Test",
+            last_name="MAGNIFICAT",
+            username_souhaite="test.email",
+            email=request.user.email or settings.EMAIL_HOST_USER,
             statut=DemandeInscription.STATUT_APPROUVEE,
         )
 

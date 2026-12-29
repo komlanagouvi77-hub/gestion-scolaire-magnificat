@@ -1,1 +1,0 @@
-import{j as s}from"./index-_JwiJAmz.js";function a({texte:r}){const n=String(r||"").match(/^(.*?)\s*\(([^()]*)\)\s*$/);return n?s.jsxs("span",{className:"mag-nom-eleve",children:[s.jsx("span",{children:n[1]}),s.jsx("small",{children:n[2]})]}):s.jsx(s.Fragment,{children:r})}export{a as N};

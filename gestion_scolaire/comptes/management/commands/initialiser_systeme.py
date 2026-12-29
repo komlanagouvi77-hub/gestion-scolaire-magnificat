@@ -49,6 +49,8 @@ class Command(BaseCommand):
         """Renseigne uniquement les champs encore vides."""
         parametres = Parametres.charger()
         parametres.nom_ecole = parametres.nom_ecole or "Complexe Scolaire Magnificat"
+        if parametres.adresse == "Adidogome, Lome, Togo":  # valeur technique par defaut
+            parametres.adresse = ""
         parametres.adresse = parametres.adresse or "Adidogomé - Cacaveli, 08 BP 80213 Lomé 08, Togo"
         parametres.telephone = parametres.telephone or "(+228) 92 19 02 56 / 92 63 55 85 / 99 48 88 21"
         parametres.email = parametres.email or "collegemagnificat2024@gmail.com"

@@ -34,7 +34,7 @@ class Command(BaseCommand):
         sujet = "Notification Officielle - Plateforme Numérique Opérationnelle - Complexe Scolaire Magnificat"
         platform_url = getattr(settings, "PLATFORM_URL", "https://gestion-scolaire-magnificat.onrender.com/app/")
         texte_brut = (
-            "Bonjour Georges AGOUVI,\n\n"
+            "Bonjour,\n\n"
             "Felicitations ! Le service d'envoi d'emails et de messagerie officielle du Complexe Scolaire Magnificat "
             "est desormais entierement configure et operationnel.\n\n"
             f"Acceder directement a la plateforme : {platform_url}\n\n"

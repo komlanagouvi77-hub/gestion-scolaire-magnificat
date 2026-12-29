@@ -230,7 +230,8 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # En base de donnees : le disque de l'hebergeur est efface a chaque redemarrage.
+    "default": {"BACKEND": "config.stockage.StockageBase"},
     # Le stockage compresse/hache de Whitenoise exige que collectstatic ait
     # deja tourne (il lit staticfiles.json) : il ne doit s'activer qu'en
     # production (DEBUG=False), jamais pendant les tests ou le developpement
@@ -271,7 +272,7 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'API - Gestion Scolaire Magnificat',
-    'DESCRIPTION': "API REST du systeme d'information de gestion scolaire du Complexe Scolaire Magnificat (PFE ESGIS).",
+    'DESCRIPTION': "API REST du systeme d'information de gestion scolaire du Complexe Scolaire Magnificat.",
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }

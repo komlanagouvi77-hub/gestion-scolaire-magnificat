@@ -1,6 +1,6 @@
 # Gestion Scolaire - Complexe Scolaire Magnificat
 
-Systeme d'information de gestion scolaire (PFE - ESGIS).
+Systeme d'information de gestion scolaire.
 
 ## Installation
 
@@ -20,7 +20,6 @@ Systeme d'information de gestion scolaire (PFE - ESGIS).
    createdb gestion_scolaire_magnificat
 
 5. Appliquer les migrations :
-   python manage.py makemigrations
    python manage.py migrate
 
 6. Creer un superutilisateur :
@@ -39,6 +38,15 @@ Systeme d'information de gestion scolaire (PFE - ESGIS).
 - Le deploiement (`initialiser_systeme`) ne cree plus de donnees fictives. Definissez `ADMIN_PASSWORD` pour le compte `admin` ; si celui-ci utilise encore l'ancien mot de passe public, le deploiement s'arrete tant que la variable manque.
 - Demonstration en ligne : `DEMO_DATA=True`, `DEMO_PASSWORD=...` et `PAIEMENT_MODE_DEMO=True`. Ne les activez jamais sur la base reelle de l'ecole.
 - Un paiement Mobile Money n'est enregistre que si PayGate ou FedaPay le confirme au serveur.
+
+## Exploitation pour l'ecole
+
+- **Base de donnees** : une base gratuite Render expire apres 30 jours. Pour un usage reel, prenez une base payante ou un hebergeur sans expiration. Sans base joignable, le deploiement s'arrete.
+- **Fichiers** (photos, logo, cachet, signatures, PDF) : enregistres dans la base (`config/stockage.py`), jamais sur le disque de l'hebergeur. Hors logo, ils ne s'ouvrent qu'avec un lien signe valable 12 heures.
+- **Sauvegarde** : bouton dans Parametres, ou `python manage.py sauvegarder dossier`.
+- **Restauration** : `python manage.py restaurer fichier.json.gz --confirmer`. Elle REMPLACE toutes les donnees. Depuis un poste local, definissez `DATABASE_URL` avec l'adresse externe de la base.
+- **E-mails** : l'offre gratuite de Render bloque l'envoi SMTP. Definissez `BREVO_API_KEY` ou passez a une offre payante.
+- **Documents a remettre** : dossier `livraison/`.
 
 ## Structure des apps
 
