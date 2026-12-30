@@ -5,7 +5,7 @@ import {
   IconeGrille, IconeEleves, IconeCasquette, IconeCalendrier, IconeCarnet,
   IconePresseCahier, IconeMedaille, IconeUserX, IconeDossier, IconeCarte,
   IconePersonne, IconeHorloge, IconeEngrenage, IconeAnnonce,
-  IconeImport, IconeDeconnexion, IconeFleche,
+  IconeImport, IconeDeconnexion, IconeFleche, IconeMessage,
 } from "./IconesSidebar.jsx";
 
 const SECTIONS_NAV = [
@@ -26,7 +26,7 @@ const SECTIONS_NAV = [
       { cle: "absences", label: "Absences", icone: IconeUserX },
       { cle: "emploi-du-temps", label: "Emploi du temps", icone: IconeCalendrier },
       { cle: "evenements", label: "Événements", icone: IconeCalendrier },
-      { cle: "messagerie", label: "Messagerie", icone: IconeDossier },
+      { cle: "messagerie", label: "Messagerie", icone: IconeMessage },
       { cle: "suivi", label: "Suivi des notes", icone: IconeMedaille },
     ],
   },
@@ -57,7 +57,7 @@ function allerA(cle) {
   window.location.hash = "/" + cle;
 }
 
-export default function Sidebar({ pageActive, utilisateur, role, nomEcole, anneeActive, logoUrl, onDeconnexion, mobileOuvert, onFermerMobile }) {
+export default function Sidebar({ pageActive, utilisateur, role, nomEcole, anneeActive, logoUrl, onDeconnexion, mobileOuvert, onFermerMobile, messagesNonLus }) {
   const [replie, setReplie] = useState(false);
   const onglets = ONGLETS_PAR_ROLE[role] || SECTIONS_NAV.flatMap(function (s) { return s.items.map(function (i) { return i.cle; }); });
 
@@ -117,6 +117,8 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, annee
                   const labelItem = (role === "parent" && item.cle === "eleves")
                     ? "Mes enfants"
                     : item.label;
+                  const nombre = item.cle === "messagerie" ? messagesNonLus : 0;
+                  const annonce = nombre ? labelItem + ", " + nombre + " non lu" + (nombre > 1 ? "s" : "") : labelItem;
                   return (
                     <li key={item.cle + section.titre}>
                       <button
@@ -124,11 +126,12 @@ export default function Sidebar({ pageActive, utilisateur, role, nomEcole, annee
                         onClick={function () { naviguerVers(item.cle); }}
                         className={"react-nav-link" + (estActif ? " actif" : "")}
                         title={replie ? labelItem : undefined}
-                        aria-label={replie ? labelItem : undefined}
+                        aria-label={replie || nombre ? annonce : undefined}
                         aria-current={estActif ? "page" : undefined}
                       >
                         <span className="react-nav-icone"><Icone /></span>
                         {!replie ? labelItem : null}
+                        {nombre ? <span className="react-nav-pastille">{replie ? "" : (nombre > 99 ? "99+" : nombre)}</span> : null}
                       </button>
                     </li>
                   );

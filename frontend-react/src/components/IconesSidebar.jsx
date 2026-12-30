@@ -45,6 +45,7 @@ export const IconePersonne = () => <Icone enfants={<><circle cx="12" cy="8" r="4
 export const IconeHorloge = () => <Icone enfants={<><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></>} />;
 export const IconeEngrenage = () => <Icone enfants={<><circle cx="12" cy="12" r="3.2"></circle><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"></path></>} />;
 export const IconeAnnonce = () => <Icone enfants={<><path d="M3 11v2a2 2 0 0 0 2 2h1l3 4v-4h8.5a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 17.5 5H5a2 2 0 0 0-2 2v4Z"></path></>} />;
+export const IconeMessage = () => <Icone enfants={<><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 17V7A1.5 1.5 0 0 1 4 5.5Z"></path><path d="m3 7 9 6.5L21 7"></path></>} />;
 export const IconeImport = () => <Icone enfants={<><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 19h16"></path></>} />;
 export const IconeDeconnexion = () => <Icone enfants={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M16 17l5-5-5-5"></path><path d="M21 12H9"></path></>} />;
 export const IconeFleche = () => <Icone enfants={<path d="M15 18l-6-6 6-6"></path>} />;

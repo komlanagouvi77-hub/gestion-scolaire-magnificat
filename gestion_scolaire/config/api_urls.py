@@ -19,7 +19,9 @@ from comptes.views_api import (
     telecharger_sauvegarde,
     tester_envoi_email,
 )
-from communication.views_api import AnnonceViewSet, EvenementViewSet, MessageViewSet, correspondants_messagerie
+from communication.views_api import (
+    AnnonceViewSet, EvenementViewSet, MessageViewSet, contacts_messagerie, etat_messagerie, marquer_discussion_lue,
+)
 from paiements.views_api import (
     FraisScolariteViewSet,
     PaiementViewSet,
@@ -101,7 +103,9 @@ urlpatterns = [
     # Import en masse d'eleves depuis un fichier CSV (Administrateur)
     path("eleves/importer-csv/", importer_eleves_csv, name="importer_eleves_csv"),
     # Correspondants valides pour la messagerie (Enseignant <-> Parent)
-    path("messagerie/correspondants/", correspondants_messagerie, name="correspondants_messagerie"),
+    path("messagerie/contacts/", contacts_messagerie, name="contacts_messagerie"),
+    path("messagerie/etat/", etat_messagerie, name="etat_messagerie"),
+    path("messagerie/lue/", marquer_discussion_lue, name="marquer_discussion_lue"),
     # Situation financiere (du/paye/reste par eleve et par tranche) d'une classe
     path("paiements/situation/<int:classe_id>/", situation_financiere, name="situation_financiere"),
     # Paiements en ligne Mobile Money (T-Money / Flooz)

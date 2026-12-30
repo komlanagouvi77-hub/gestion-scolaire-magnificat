@@ -65,6 +65,11 @@ class Message(models.Model):
     contenu = models.TextField()
     date_envoi = models.DateTimeField(auto_now_add=True)
     lu = models.BooleanField(default=False)
+    reponse_a = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="reponses", verbose_name="Réponse à",
+    )
+    # Le texte est efface, mais la discussion garde la trace "Ce message a ete supprime".
+    supprime = models.BooleanField("Supprimé", default=False)
 
     class Meta:
         ordering = ["-date_envoi"]

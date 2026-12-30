@@ -1,7 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404
+from django.shortcuts import redirect, render
 
 from .models import Evenement, Message
 
@@ -13,26 +14,46 @@ def liste_evenements_view(request):
     return render(request, "communication/liste_evenements.html", {"evenements": evenements})
 
 
-def _correspondants_possibles(utilisateur):
+def _nom(personne):
+    return personne.get_full_name() or personne.username
+
+
+def contacts_possibles(utilisateur):
     """
-    Renvoie la liste des personnes avec qui l'utilisateur connecte peut
-    echanger des messages, et les eleves concernes.
-    - Un Parent peut ecrire aux enseignants de ses enfants.
-    - Un Enseignant peut ecrire aux parents des eleves de ses classes.
+    Pour chaque eleve concerne, les seules personnes a qui l'on peut ecrire A SON SUJET :
+    - un Parent ecrit aux enseignants de la classe de cet enfant ;
+    - un Enseignant ecrit aux parents de cet eleve, jamais a ceux d'un autre.
+    Renvoie [(eleve, [personnes])], y compris les eleves sans personne rattachee.
     """
-    from comptes.models import Enseignant, Parent
+    from scolarite.models import Eleve
 
     if hasattr(utilisateur, "parent"):
-        eleves = utilisateur.parent.eleves.all()
-        enseignants = Enseignant.objects.filter(classes__in=[e.classe for e in eleves if e.classe]).distinct()
-        return enseignants, eleves
+        eleves = utilisateur.parent.eleves.select_related("classe").prefetch_related("classe__enseignants__matieres")
+        return [
+            (e, [p for p in e.classe.enseignants.all() if p.is_active] if e.classe else [])
+            for e in eleves.order_by("nom", "prenom")
+        ]
     if hasattr(utilisateur, "enseignant"):
-        eleves = utilisateur.enseignant.classes.all()
-        from scolarite.models import Eleve
-        eleves_qs = Eleve.objects.filter(classe__in=utilisateur.enseignant.classes.all())
-        parents = Parent.objects.filter(eleves__in=eleves_qs).distinct()
-        return parents, eleves_qs
-    return [], []
+        eleves = Eleve.objects.filter(classe__enseignants=utilisateur.enseignant)
+        eleves = eleves.select_related("classe").prefetch_related("parents").order_by("nom", "prenom")
+        return [(e, [p for p in e.parents.all() if p.is_active]) for e in eleves]
+    return []
+
+
+def peut_ecrire(utilisateur, destinataire_id, eleve_id):
+    """Meme regle que contacts_possibles, pour un seul message."""
+    from scolarite.models import Eleve
+
+    eleve = Eleve.objects.filter(pk=eleve_id)
+    if hasattr(utilisateur, "parent"):
+        return eleve.filter(
+            parents=utilisateur.parent, classe__enseignants__pk=destinataire_id, classe__enseignants__is_active=True,
+        ).exists()
+    if hasattr(utilisateur, "enseignant"):
+        return eleve.filter(
+            classe__enseignants=utilisateur.enseignant, parents__pk=destinataire_id, parents__is_active=True,
+        ).exists()
+    return False
 
 
 @login_required
@@ -42,21 +63,21 @@ def messagerie_view(request):
     if not (hasattr(utilisateur, "parent") or hasattr(utilisateur, "enseignant")):
         raise PermissionDenied("La messagerie est reservee aux enseignants et aux parents.")
 
-    correspondants, eleves = _correspondants_possibles(utilisateur)
-
     if request.method == "POST":
-        destinataire_id = request.POST.get("destinataire")
-        eleve_id = request.POST.get("eleve")
+        # Un seul choix « eleve + personne » : impossible de se tromper de parent.
+        destinataire_id, _, eleve_id = request.POST.get("contact", "").partition(":")
+        destinataire_id = request.POST.get("destinataire", destinataire_id)
+        eleve_id = request.POST.get("eleve", eleve_id)
         contenu = request.POST.get("contenu", "").strip()
 
-        destinataire = get_object_or_404(correspondants, pk=destinataire_id)
-        eleve = get_object_or_404(eleves, pk=eleve_id)
-
+        if not (destinataire_id.isdecimal() and eleve_id.isdecimal()
+                and peut_ecrire(utilisateur, destinataire_id, eleve_id)):
+            raise Http404("Cette personne n'est pas rattachée à cet élève.")
         if not contenu:
             messages.error(request, "Le message ne peut pas être vide.")
         else:
             Message.objects.create(
-                expediteur=utilisateur, destinataire=destinataire, eleve=eleve, contenu=contenu,
+                expediteur=utilisateur, destinataire_id=destinataire_id, eleve_id=eleve_id, contenu=contenu,
             )
             messages.success(request, "Message envoyé.")
         return redirect("communication:messagerie")
@@ -65,8 +86,7 @@ def messagerie_view(request):
     messages_envoyes = Message.objects.filter(expediteur=utilisateur).select_related("destinataire", "eleve")
 
     contexte = {
-        "correspondants": correspondants,
-        "eleves": eleves,
+        "contacts": [(e, p) for e, personnes in contacts_possibles(utilisateur) for p in personnes],
         "messages_recus": messages_recus,
         "messages_envoyes": messages_envoyes,
     }

@@ -1,694 +1,589 @@
 // src/pages/Messagerie.jsx
-// Module de messagerie scolaire Parent <-> Enseignant, avec fil de discussion
-// structuré dans une carte dédiée, horodatage soigné et réponse rapide intégrée.
+// Messagerie Parent <-> Enseignant : la liste des discussions, puis la discussion
+// ouverte. Une discussion = une personne + un élève. Les personnes proposées pour
+// un élève sont uniquement les siennes ; le serveur applique la même règle.
 import { useState, useEffect, useMemo, useRef } from "react";
-import { lister, creer, obtenirCorrespondantsMessagerie, recupererProfil } from "../api.js";
+import { ArrowLeft, Ban, Check, CheckCheck, ChevronDown, Copy, FileText, MessageSquare, Reply, Search, SendHorizontal, Smile, SquarePen, Trash2, X } from "lucide-react";
+import { lister, creer, supprimer, obtenirContactsMessagerie, marquerDiscussionLue, recupererProfil } from "../api.js";
+import { EVENEMENT_ETAT_MESSAGERIE, demanderEtatMessagerie } from "../messagerie.js";
 import { Alerte } from "../components/Widgets.jsx";
 import Spinner from "../components/Spinner.jsx";
+import ConfirmModal from "../components/ConfirmModal.jsx";
+import useConfirmation from "../hooks/useConfirmation.js";
 
-function formaterDateMessage(dateIso) {
-  if (!dateIso) return "";
-  try {
-    const d = new Date(dateIso);
-    const j = String(d.getDate()).padStart(2, "0");
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const a = d.getFullYear();
-    const h = String(d.getHours()).padStart(2, "0");
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${j}/${m}/${a} à ${h}:${min}`;
-  } catch {
-    return dateIso;
-  }
+const EMOJIS = "😀 😄 😊 😉 🙂 😍 😂 😅 😢 😟 😮 🤔 👍 👎 👏 🙏 🤝 💪 👋 ✌️ ❤️ ⭐ 🎉 🏆 ✅ ❌ ⚠️ 📚 📖 ✏️ 📝 🎓 📅 ⏰ 📞 🏫".split(" ");
+const DEUX_JOURS = 2 * 86400000;
+
+const MODELES = {
+  parent: [
+    ["Justifier une absence", "Bonjour {nom},\n\nMon enfant {eleve} est malade et ne pourra pas venir en cours aujourd'hui. Je vous transmettrai un justificatif à son retour.\n\nCordialement."],
+    ["Demander un rendez-vous", "Bonjour {nom},\n\nJe souhaite vous rencontrer au sujet du travail de {eleve}. Quand seriez-vous disponible cette semaine ?\n\nCordialement."],
+    ["Parler des notes", "Bonjour {nom},\n\nJe vous écris au sujet des derniers résultats de {eleve}. Que conseillez-vous pour l'aider à progresser ?\n\nCordialement."],
+    ["Question sur les devoirs", "Bonjour {nom},\n\nJ'ai une question sur les devoirs de {eleve} : "],
+  ],
+  enseignant: [
+    ["Proposer un entretien", "Bonjour {nom},\n\nJe souhaite vous rencontrer au sujet du suivi de {eleve}. Quelles sont vos disponibilités ?\n\nCordialement."],
+    ["Point sur le travail", "Bonjour {nom},\n\nJe vous écris pour faire le point sur le travail de {eleve} : "],
+    ["Signaler une absence", "Bonjour {nom},\n\n{eleve} était absent(e) aujourd'hui. Merci de nous transmettre un justificatif.\n\nCordialement."],
+    ["Féliciter", "Bonjour {nom},\n\n{eleve} a fait de beaux progrès. Toutes nos félicitations !\n\nCordialement."],
+  ],
+};
+
+// Les adresses web deviennent des liens ; le reste est toujours affiché comme du simple texte.
+function avecLiens(texte) {
+  return texte.split(/(https?:\/\/[^\s<>"]+)/g).map(function (morceau, i) {
+    return i % 2 ? <a key={i} href={morceau} target="_blank" rel="noopener noreferrer">{morceau}</a> : morceau;
+  });
+}
+
+const apercu = function (m) { return m.supprime ? "Message supprimé" : m.contenu; };
+const cleDe = function (personne, eleve) { return personne + ":" + eleve; };
+const sansAccents = function (texte) {
+  return (texte || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+};
+const initiales = function (nom) {
+  return (nom || "?").split(" ").filter(Boolean).map(function (n) { return n[0]; }).join("").slice(0, 2).toUpperCase();
+};
+const heure = function (date) { return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
+
+function nomDuJour(date) {
+  const minuit = new Date();
+  minuit.setHours(0, 0, 0, 0);
+  const jours = Math.round((minuit - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+  if (jours <= 0) return "Aujourd'hui";
+  if (jours === 1) return "Hier";
+  return date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function dateCourte(date) {
+  const jour = nomDuJour(date);
+  if (jour === "Aujourd'hui") return heure(date);
+  return jour === "Hier" ? jour : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+
+function grouper(messages, monId) {
+  const groupes = {};
+  messages.forEach(function (m) {
+    const envoye = m.expediteur === monId;
+    const personne = envoye ? m.destinataire : m.expediteur;
+    const cle = cleDe(personne, m.eleve);
+    if (!groupes[cle]) {
+      groupes[cle] = {
+        cle: cle, personne: personne, eleve: m.eleve, eleveNom: m.eleve_nom, classe: m.classe,
+        nom: envoye ? m.destinataire_nom : m.expediteur_nom, messages: [], nonLus: 0,
+      };
+    }
+    groupes[cle].messages.push(Object.assign({}, m, { envoye: envoye, date: new Date(m.date_envoi) }));
+    if (!envoye && !m.lu) groupes[cle].nonLus += 1;
+  });
+  const liste = Object.values(groupes);
+  liste.forEach(function (g) {
+    g.messages.sort(function (a, b) { return a.id - b.id; });
+    g.dernier = g.messages[g.messages.length - 1];
+  });
+  return liste.sort(function (a, b) { return b.dernier.id - a.dernier.id; });
+}
+
+// Une couleur stable par personne, comme pour deux contacts au même nom.
+const COULEURS = ["#1E3A8A", "#00695C", "#6A3D9A", "#A0430A", "#9B2C5E", "#2F6B2F", "#36586B"];
+function Avatar({ id, nom }) {
+  return <span className="mag-msg-avatar" style={{ background: COULEURS[id % COULEURS.length] }} aria-hidden="true">{initiales(nom)}</span>;
+}
+
+function NouvelleDiscussion({ contacts, role, onChoisir, onRetour }) {
+  const [recherche, setRecherche] = useState("");
+  const [voirSans, setVoirSans] = useState(false);
+  const mots = sansAccents(recherche).split(" ").filter(Boolean);
+  const correspond = function (texte) {
+    const t = sansAccents(texte);
+    return mots.every(function (mot) { return t.includes(mot); });
+  };
+  const lignes = contacts.flatMap(function (c) {
+    return c.personnes.map(function (p) { return Object.assign({}, p, { cle: cleDe(p.id, c.eleve), eleveNom: c.eleve_nom, classe: c.classe }); });
+  }).filter(function (l) { return correspond([l.nom, l.fonction, l.precision, l.eleveNom, l.classe].join(" ")); })
+    .sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr") || a.eleveNom.localeCompare(b.eleveNom, "fr"); });
+  const sans = contacts.filter(function (c) { return !c.personnes.length && correspond(c.eleve_nom + " " + c.classe); });
+  // Pendant une recherche, on montre directement l'élève trouvé, même sans parent.
+  const sansVisibles = voirSans || mots.length ? sans : [];
+  let lettrePrecedente = "";
+
+  return (
+    <>
+      <div className="mag-msg-liste-haut">
+        <div className="mag-msg-haut mag-msg-nouveau-titre">
+          <button type="button" className="mag-msg-icone" onClick={onRetour} aria-label="Retour aux discussions"><ArrowLeft size={22} /></button>
+          <h2 className="mag-msg-titre">Nouvelle discussion</h2>
+        </div>
+        <div className="mag-msg-recherche">
+          <Search size={17} aria-hidden="true" />
+          <input type="search" autoFocus value={recherche} onChange={function (e) { setRecherche(e.target.value); }}
+            onKeyDown={function (e) { if (e.key === "Escape") onRetour(); }}
+            aria-label={role === "parent" ? "Rechercher un enseignant ou une matière" : "Rechercher un parent, un élève ou une classe"}
+            placeholder={role === "parent" ? "Enseignant ou matière" : "Parent, élève ou classe"} />
+        </div>
+      </div>
+      <div className="mag-msg-discussions">
+        {lignes.map(function (l) {
+          const lettre = sansAccents(l.nom).charAt(0).toUpperCase();
+          const nouvelle = lettre !== lettrePrecedente;
+          lettrePrecedente = lettre;
+          return (
+            <div key={l.cle}>
+              {nouvelle ? <div className="mag-msg-lettre" aria-hidden="true">{lettre}</div> : null}
+              <button type="button" className="mag-msg-discussion" onClick={function () { onChoisir(l.cle); }}>
+                <Avatar id={l.id} nom={l.nom} />
+                <span className="mag-msg-resume">
+                  <span className="mag-msg-haut"><strong>{l.nom}</strong></span>
+                  <span className="mag-msg-extrait">{role === "parent" ? l.fonction : "Parent de " + l.eleveNom + (l.classe ? " • " + l.classe : "")}</span>
+                  {role === "parent" || l.precision ? (
+                    <span className="mag-msg-eleve">{[role === "parent" ? "Pour " + l.eleveNom : "", l.precision].filter(Boolean).join(" • ")}</span>
+                  ) : null}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+        {!lignes.length && !sansVisibles.length ? (
+          <p className="mag-msg-vide-liste">{mots.length ? "Aucun résultat."
+            : role !== "parent" ? "Aucun parent n'est encore rattaché à vos élèves."
+            : contacts.length ? "Aucun enseignant pour la classe de votre enfant." : "Aucun enfant n'est rattaché à votre compte. Contactez l'école."}</p>
+        ) : null}
+        {role !== "parent" && sans.length ? (
+          <div className="mag-msg-sans">
+            {mots.length ? null : (
+              <button type="button" aria-expanded={voirSans} onClick={function () { setVoirSans(!voirSans); }}>
+                {sans.length > 1 ? sans.length + " élèves sans parent rattaché" : "1 élève sans parent rattaché"}
+                <ChevronDown size={18} aria-hidden="true" />
+              </button>
+            )}
+            {sansVisibles.length ? <p>Demandez à l'administration de rattacher leur parent pour pouvoir écrire.</p> : null}
+            {sansVisibles.length ? <ul>{sansVisibles.map(function (c) { return <li key={c.eleve}><span>{c.eleve_nom}</span><span>{c.classe}</span></li>; })}</ul> : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
 }
 
 export default function Messagerie({ token, role }) {
   const [messages, setMessages] = useState([]);
-  const [correspondants, setCorrespondants] = useState([]);
-  const [eleves, setEleves] = useState([]);
+  const [contacts, setContacts] = useState([]);
   const [monId, setMonId] = useState(null);
   const [statut, setStatut] = useState("chargement");
-  const [message, setMessage] = useState(null);
+  const [ouverte, setOuverte] = useState(null); // clé de la discussion
+  const [nouveau, setNouveau] = useState(false); // liste des contacts à la place des discussions
+  const [chercheFil, setChercheFil] = useState(null); // recherche dans la discussion ouverte
+  const [recherche, setRecherche] = useState("");
+  const [brouillons, setBrouillons] = useState({}); // un texte par discussion : jamais envoyé à la mauvaise personne
+  const [panneau, setPanneau] = useState(null); // "modeles", "emojis" ou rien
+  const [filtre, setFiltre] = useState("toutes");
+  const [reponse, setReponse] = useState(null); // message cité
+  const [menu, setMenu] = useState(null); // message dont le menu est ouvert
+  const [repere, setRepere] = useState(null); // premier message non lu à l'ouverture
+  const [loin, setLoin] = useState(false); // remonté dans l'historique
+  const confirmation = useConfirmation();
+  const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
 
-  const [destinataireId, setDestinataireId] = useState("");
-  const [eleveId, setEleveId] = useState("");
-  const [contenu, setContenu] = useState("");
-  const [reponseRapide, setReponseRapide] = useState("");
+  const filRef = useRef(null);
+  const saisieRef = useRef(null);
+  const version = useRef(null);
 
-  const messagesEndRef = useRef(null);
+  const recharger = function () {
+    return lister("messages", token).then(setMessages);
+  };
 
-  const charger = function (discret) {
-    // Après un envoi, la discussion se met à jour sans masquer l'écran.
-    if (!discret) setStatut("chargement");
-    Promise.all([
-      lister("messages", token),
-      obtenirCorrespondantsMessagerie(token),
-      recupererProfil(token),
-    ])
-      .then(function (resultats) {
-        const msgList = resultats[0] || [];
-        const correspList = resultats[1].correspondants || [];
-        const elevesList = resultats[1].eleves || [];
-        const monUserId = resultats[2].id;
-
-        setMessages(msgList);
-        setCorrespondants(correspList);
-        setEleves(elevesList);
-        setMonId(monUserId);
+  const chargerTout = function () {
+    setStatut("chargement");
+    Promise.all([lister("messages", token), obtenirContactsMessagerie(token), recupererProfil(token)])
+      .then(function (r) {
+        setMessages(r[0]);
+        setContacts(r[1]);
+        setMonId(r[2].id);
         setStatut("ok");
-
-        // Arrivée depuis la fiche d'un élève : l'enseignant choisi est présélectionné.
+        // Arrivée depuis la fiche d'un élève : la discussion choisie s'ouvre directement.
         try {
           const choix = JSON.parse(sessionStorage.getItem("mag_preselection_messagerie") || "null");
           sessionStorage.removeItem("mag_preselection_messagerie");
-          const connu = choix
-            && correspList.some(function (c) { return String(c.id) === choix.destinataireId; })
-            && elevesList.some(function (e) { return String(e.id) === choix.eleveId; });
-          if (connu) {
-            setDestinataireId(choix.destinataireId);
-            setEleveId(choix.eleveId);
-          }
+          if (choix && r[1].some(function (c) {
+            return String(c.eleve) === choix.eleveId && c.personnes.some(function (p) { return String(p.id) === choix.destinataireId; });
+          })) setOuverte(cleDe(choix.destinataireId, choix.eleveId));
         } catch (e) {}
-
-        // Présélection automatique de la discussion la plus récente ou de la première option
-        setDestinataireId(function (prevDest) {
-          if (prevDest) return prevDest;
-          if (msgList.length > 0) {
-            const dernier = msgList[msgList.length - 1];
-            const autreId = dernier.expediteur === monUserId ? dernier.destinataire : dernier.expediteur;
-            if (correspList.some(function (c) { return c.id === autreId; })) {
-              return String(autreId);
-            }
-          }
-          return correspList.length > 0 ? String(correspList[0].id) : "";
-        });
-
-        setEleveId(function (prevEl) {
-          if (prevEl) return prevEl;
-          if (msgList.length > 0) {
-            const dernier = msgList[msgList.length - 1];
-            if (elevesList.some(function (e) { return e.id === dernier.eleve; })) {
-              return String(dernier.eleve);
-            }
-          }
-          return elevesList.length > 0 ? String(elevesList[0].id) : "";
-        });
       })
-      .catch(function () {
-        setStatut("refuse");
-      });
+      .catch(function () { setStatut("refuse"); });
   };
+  useEffect(chargerTout, [token]);
 
-  useEffect(function () { charger(false); }, [token]);
+  // Le menu interroge régulièrement le serveur ; la liste n'est relue que si quelque chose a changé.
+  useEffect(function () {
+    const surEtat = function (e) {
+      const avant = version.current;
+      version.current = e.detail.version;
+      if (avant !== null && avant !== e.detail.version) recharger().catch(function () { version.current = avant; });
+    };
+    window.addEventListener(EVENEMENT_ETAT_MESSAGERIE, surEtat);
+    demanderEtatMessagerie();
+    return function () { window.removeEventListener(EVENEMENT_ETAT_MESSAGERIE, surEtat); };
+  }, [token]);
 
-  const destinataireActif = correspondants.find(function (c) {
-    return String(c.id) === String(destinataireId);
-  });
-  const eleveActif = eleves.find(function (e) {
-    return String(e.id) === String(eleveId);
-  });
+  const discussions = useMemo(function () { return grouper(messages, monId); }, [messages, monId]);
 
-  const nomEleve = function (id) {
-    const trouve = eleves.find(function (e) { return e.id === id; });
-    return trouve ? trouve.nom : "";
-  };
-
-  // Filtrer la discussion courante entre l'utilisateur connecté et le correspondant sélectionné pour l'élève choisi
-  const messagesDiscussion = useMemo(function () {
-    if (!destinataireId || !eleveId) {
-      return messages.slice().sort(function (a, b) {
-        return new Date(a.date_envoi) - new Date(b.date_envoi);
-      });
+  const contactDe = function (cle) {
+    for (const c of contacts) {
+      const p = c.personnes.find(function (x) { return cleDe(x.id, c.eleve) === cle; });
+      if (p) return { cle: cle, personne: p.id, nom: p.nom, fonction: p.fonction, precision: p.precision, eleve: c.eleve, eleveNom: c.eleve_nom, classe: c.classe };
     }
-    const destNum = Number(destinataireId);
-    const elNum = Number(eleveId);
-    return messages
-      .filter(function (m) {
-        const estMemeEleve = m.eleve === elNum;
-        const estMemeInterlocuteur =
-          (m.expediteur === monId && m.destinataire === destNum) ||
-          (m.expediteur === destNum && m.destinataire === monId);
-        return estMemeEleve && estMemeInterlocuteur;
-      })
-      .sort(function (a, b) {
-        return new Date(a.date_envoi) - new Date(b.date_envoi);
-      });
-  }, [messages, destinataireId, eleveId, monId]);
+    return null;
+  };
+
+  const autorisee = ouverte ? contactDe(ouverte) : null;
+  const existante = discussions.find(function (d) { return d.cle === ouverte; });
+  const active = existante || autorisee;
+  const fil = existante ? existante.messages : [];
+  const nonLus = existante ? existante.nonLus : 0;
+  const texte = brouillons[ouverte] || "";
+
+  // Ouvrir une discussion marque ses messages comme lus, seulement si la page est regardée.
+  useEffect(function () {
+    if (!existante || !nonLus) return undefined;
+    const marquer = function () {
+      if (document.hidden) return;
+      const personne = existante.personne;
+      const eleve = existante.eleve;
+      marquerDiscussionLue(token, personne, eleve).then(function () {
+        setMessages(function (liste) {
+          return liste.map(function (m) { return m.expediteur === personne && m.eleve === eleve ? Object.assign({}, m, { lu: true }) : m; });
+        });
+        demanderEtatMessagerie();
+      }).catch(function () {});
+    };
+    marquer();
+    document.addEventListener("visibilitychange", marquer);
+    return function () { document.removeEventListener("visibilitychange", marquer); };
+  }, [ouverte, nonLus]);
+
+  const descendre = function () {
+    if (filRef.current) filRef.current.scrollTop = filRef.current.scrollHeight;
+  };
+  useEffect(function () {
+    setLoin(false);
+    const barre = filRef.current && filRef.current.querySelector(".mag-msg-repere");
+    if (barre) barre.scrollIntoView({ block: "center" });
+    else descendre();
+  }, [ouverte]);
+  useEffect(function () {
+    // Un message reçu ne déplace pas la personne qui relit l'historique.
+    if (fil.length && (!loin || fil[fil.length - 1].envoye)) descendre();
+  }, [fil.length]);
+  useEffect(function () { if (reponse && !loin) descendre(); }, [reponse, panneau]);
 
   useEffect(function () {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+    if (!menu) return undefined;
+    const fermer = function (e) { if (e.type === "click" || e.key === "Escape") setMenu(null); };
+    document.addEventListener("click", fermer);
+    document.addEventListener("keydown", fermer);
+    return function () {
+      document.removeEventListener("click", fermer);
+      document.removeEventListener("keydown", fermer);
+    };
+  }, [menu]);
+
+  // La zone de saisie grandit avec le texte.
+  useEffect(function () {
+    const zone = saisieRef.current;
+    if (!zone) return;
+    zone.style.height = "auto";
+    zone.style.height = Math.min(zone.scrollHeight + 2, 160) + "px";
+  }, [ouverte, texte]);
+
+  const ouvrir = function (cle) {
+    setOuverte(cle);
+    setNouveau(false);
+    setChercheFil(null);
+    setErreur("");
+    setPanneau(null);
+    setReponse(null);
+    const d = discussions.find(function (x) { return x.cle === cle; });
+    const premier = d && d.nonLus ? d.messages.find(function (m) { return !m.envoye && !m.lu; }) : null;
+    setRepere(premier ? { id: premier.id, nombre: d.nonLus } : null);
+  };
+
+  const ecrire = function (valeur, cle) {
+    setBrouillons(function (b) { return Object.assign({}, b, { [cle || ouverte]: valeur }); });
+  };
+
+  const choisirModele = function (modele) {
+    const rempli = modele.replaceAll("{nom}", active.nom).replaceAll("{eleve}", active.eleveNom);
+    ecrire(texte.trim() ? texte.trimEnd() + "\n\n" + rempli : rempli);
+    setPanneau(null);
+    if (saisieRef.current) saisieRef.current.focus();
+  };
+
+  const ajouterEmoji = function (emoji) {
+    const zone = saisieRef.current;
+    const position = zone ? zone.selectionStart : texte.length;
+    ecrire((texte.slice(0, position) + emoji + texte.slice(position)).slice(0, 3000));
+    if (zone) requestAnimationFrame(function () { zone.setSelectionRange(position + emoji.length, position + emoji.length); });
+  };
+
+  const repondre = function (m) {
+    setReponse(m);
+    if (saisieRef.current) saisieRef.current.focus();
+  };
+
+  const effacer = async function (m) {
+    const ok = await confirmation.demander("Le texte disparaîtra pour vous et pour " + active.nom + ". La mention « message supprimé » restera visible.", {
+      titre: "Supprimer ce message ?", danger: true, texteConfirmer: "Supprimer",
+    });
+    if (!ok) return;
+    setErreur("");
+    try {
+      await supprimer("messages", m.id, token);
+      setMessages(function (liste) {
+        return liste.map(function (x) { return x.id === m.id ? Object.assign({}, x, { contenu: "", supprime: true }) : x; });
+      });
+      if (reponse && reponse.id === m.id) setReponse(null);
+    } catch (err) {
+      setErreur(err.message);
     }
-  }, [messagesDiscussion.length]);
+  };
 
   const envoyer = async function (evt) {
-    evt.preventDefault();
-    const texte = contenu.trim();
-    if (!texte) return;
-    if (!destinataireId || !eleveId) {
-      setMessage({ type: "erreur", texte: "Veuillez sélectionner un élève et un destinataire." });
-      return;
-    }
-    setMessage(null);
-    setEnCours(true);
-    try {
-      await creer("messages", token, {
-        destinataire: Number(destinataireId),
-        eleve: Number(eleveId),
-        contenu: texte,
-      });
-      setContenu("");
-      charger(true);
-    } catch (err) {
-      setMessage({ type: "erreur", texte: err.message });
-    }
-    setEnCours(false);
-  };
-
-  const envoyerReponseRapide = async function (evt) {
     if (evt) evt.preventDefault();
-    const texte = reponseRapide.trim();
-    if (!texte) return;
-    if (!destinataireId || !eleveId) {
-      setMessage({ type: "erreur", texte: "Veuillez sélectionner un élève et un destinataire." });
-      return;
-    }
-    setMessage(null);
+    if (!texte.trim() || enCours) return;
+    const cle = ouverte;
+    setErreur("");
     setEnCours(true);
     try {
-      await creer("messages", token, {
-        destinataire: Number(destinataireId),
-        eleve: Number(eleveId),
-        contenu: texte,
+      const cree = await creer("messages", token, { destinataire: active.personne, eleve: active.eleve, contenu: texte.trim(), reponse_a: reponse ? reponse.id : null });
+      ecrire("", cle);
+      setReponse(null);
+      setPanneau(null);
+      setRepere(null);
+      setMessages(function (liste) {
+        return liste.some(function (m) { return m.id === cree.id; }) ? liste : liste.concat([cree]);
       });
-      setReponseRapide("");
-      charger(true);
     } catch (err) {
-      setMessage({ type: "erreur", texte: err.message });
+      setErreur(err.message);
     }
     setEnCours(false);
+    if (saisieRef.current) saisieRef.current.focus();
   };
 
-  const MODELES_MESSAGES_PARENT = [
-    {
-      titre: "Justifier une absence",
-      generer: function (nomEl, nomDest) {
-        return (
-          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
-          "Je vous informe par la présente que mon enfant " + (nomEl || "") + " est souffrant(e) et ne pourra pas assister aux cours ce jour. " +
-          "Un justificatif médical vous sera transmis dès sa reprise.\n\n" +
-          "Merci pour votre compréhension.\nCordialement."
-        );
-      },
-    },
-    {
-      titre: "Demande de rendez-vous",
-      generer: function (nomEl, nomDest) {
-        return (
-          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
-          "Je souhaiterais solliciter un bref entretien avec vous concernant le suivi scolaire et le travail de " + (nomEl || "mon enfant") + ". " +
-          "Pourriez-vous me communiquer vos disponibilités cette semaine ?\n\n" +
-          "Bien cordialement."
-        );
-      },
-    },
-    {
-      titre: "Suivi des notes",
-      generer: function (nomEl, nomDest) {
-        return (
-          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
-          "Je viens vers vous au sujet des derniers résultats obtenus par " + (nomEl || "mon enfant") + ". " +
-          "Quels conseils pourriez-vous nous donner pour l'aider à progresser dans votre matière ?\n\n" +
-          "Avec mes remerciements,\nCordialement."
-        );
-      },
-    },
-    {
-      titre: "Question scolarité",
-      generer: function (nomEl, nomDest) {
-        return (
-          "Bonjour " + (nomDest || "Monsieur / Madame") + ",\n\n" +
-          "Je souhaite obtenir un éclaircissement au sujet des devoirs et du programme en cours pour " + (nomEl || "mon enfant") + ".\n\n" +
-          "Je vous remercie par avance pour votre retour.\nCordialement."
-        );
-      },
-    },
-  ];
+  const toucheClavier = function (e) {
+    // Sur téléphone, Entrée va à la ligne : on envoie avec le bouton.
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) envoyer(e);
+  };
 
-  const MODELES_MESSAGES_ENSEIGNANT = [
-    {
-      titre: "Entretien pédagogique",
-      generer: function (nomEl, nomDest) {
-        return "Bonjour " + (nomDest || "") + ", je souhaite solliciter un court entretien avec vous concernant le suivi de l'élève " + (nomEl || "votre enfant") + ". Quelles seraient vos disponibilités ? Cordialement.";
-      },
-    },
-    {
-      titre: "Point sur le travail",
-      generer: function (nomEl, nomDest) {
-        return "Bonjour " + (nomDest || "") + ", je vous écris pour faire un point rapide sur le travail scolaire et les devoirs de l'élève " + (nomEl || "votre enfant") + ". Cordialement.";
-      },
-    },
-    {
-      titre: "Notification absence / retard",
-      generer: function (nomEl, nomDest) {
-        return "Bonjour " + (nomDest || "") + ", nous avons constaté une absence ou un retard pour l'élève " + (nomEl || "votre enfant") + ". Merci de bien vouloir nous fournir un justificatif. Cordialement.";
-      },
-    },
-    {
-      titre: "Félicitations pour progrès",
-      generer: function (nomEl, nomDest) {
-        return "Bonjour " + (nomDest || "") + ", nous tenions à vous féliciter pour les excellents progrès et l'effort soutenu de l'élève " + (nomEl || "votre enfant") + ". Bravo !";
-      },
-    },
-  ];
-
-  const modeles = (role === "enseignant") ? MODELES_MESSAGES_ENSEIGNANT : MODELES_MESSAGES_PARENT;
-
-  const initialesInterlocuteur = destinataireActif && destinataireActif.nom
-    ? destinataireActif.nom.split(" ").filter(Boolean).map(function (n) { return n[0]; }).join("").slice(0, 2).toUpperCase()
-    : "KA";
-
-  const classePropre = eleveActif && eleveActif.classe
-    ? eleveActif.classe.replace(/\s*\([^)]*\)/g, "").trim()
-    : "";
-
-  if (statut === "chargement") {
+  const titre = <h1 className="mag-visuellement-cache">Messagerie</h1>;
+  if (statut === "chargement") return <>{titre}<Spinner texte="Chargement de la messagerie..." /></>;
+  if (statut === "refuse") {
     return (
       <>
-        <div className="mag-page-title">Messagerie</div>
-        <Spinner texte="Chargement de la messagerie..." />
+        {titre}
+        <Alerte type="erreur">Impossible de charger la messagerie.</Alerte>
+        <button type="button" className="mag-btn-primary" style={{ width: "auto", padding: "0.6rem 1.4rem" }} onClick={chargerTout}>Réessayer</button>
       </>
     );
   }
 
-  if (statut === "refuse") {
-    return (
+  const cherche = sansAccents(recherche);
+  const listeVisible = discussions.filter(function (d) {
+    return (filtre === "toutes" || d.nonLus || d.cle === ouverte)
+      && sansAccents(d.nom + " " + d.eleveNom + " " + d.classe).includes(cherche);
+  });
+
+  let droite;
+  if (!active) {
+    droite = (
+      <div className="mag-msg-accueil">
+        <MessageSquare size={40} strokeWidth={1.4} aria-hidden="true" />
+        <p>{discussions.length ? "Choisissez une discussion pour la lire." : (role === "parent" ? "Écrivez aux enseignants de votre enfant." : "Écrivez aux parents de vos élèves.")}</p>
+      </div>
+    );
+  } else {
+    const cherchee = sansAccents(chercheFil || "").trim();
+    const filVisible = cherchee ? fil.filter(function (m) { return !m.supprime && sansAccents(m.contenu).includes(cherchee); }) : fil;
+    let jourPrecedent = "";
+    let auteurPrecedent = null;
+    droite = (
       <>
-        <div className="mag-page-title">Messagerie</div>
-        <Alerte type="erreur">Impossible de charger la messagerie.</Alerte>
+        <div className="mag-msg-entete">
+          <button type="button" className="mag-msg-icone mag-msg-retour" onClick={function () { ouvrir(null); }} aria-label="Retour aux discussions"><ArrowLeft size={22} /></button>
+          <Avatar id={active.personne} nom={active.nom} />
+          <div className="mag-msg-identite">
+            <h2 className="mag-msg-nom">{active.nom}</h2>
+            <div className="mag-msg-detail">
+              {role === "parent"
+                ? (autorisee ? autorisee.fonction + " • " : "") + "Au sujet de " + active.eleveNom
+                : "Parent de " + active.eleveNom}
+              {active.classe ? ", " + active.classe : ""}
+              {autorisee && autorisee.precision ? " • " + autorisee.precision : ""}
+            </div>
+          </div>
+          {fil.length ? (
+            <button type="button" className="mag-msg-icone mag-msg-loupe" aria-label="Rechercher dans la discussion" title="Rechercher dans la discussion"
+              aria-expanded={chercheFil !== null} onClick={function () { setChercheFil(chercheFil === null ? "" : null); }}><Search size={20} /></button>
+          ) : null}
+        </div>
+        {chercheFil !== null ? (
+          <div className="mag-msg-cherche-fil">
+            <div className="mag-msg-recherche">
+              <Search size={17} aria-hidden="true" />
+              <input type="search" autoFocus value={chercheFil} onChange={function (e) { setChercheFil(e.target.value); }}
+                onKeyDown={function (e) { if (e.key === "Escape") setChercheFil(null); }} aria-label="Rechercher dans la discussion" placeholder="Rechercher dans la discussion" />
+            </div>
+            {chercheFil.trim() ? <span aria-live="polite">{filVisible.length} résultat{filVisible.length > 1 ? "s" : ""}</span> : null}
+          </div>
+        ) : null}
+
+        <div className="mag-msg-zone">
+          <div className="mag-msg-fil" ref={filRef} role="log" aria-label={"Discussion avec " + active.nom} tabIndex={0}
+            onScroll={function (e) { setLoin(e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight > 160); }}>
+            {fil.length === 0 ? <div className="mag-msg-jour">Aucun message pour le moment</div> : filVisible.map(function (m) {
+              const jour = nomDuJour(m.date);
+              const separateur = jour !== jourPrecedent;
+              const barre = repere && repere.id === m.id;
+              const premier = separateur || barre || auteurPrecedent !== m.expediteur;
+              jourPrecedent = jour;
+              auteurPrecedent = m.expediteur;
+              const cite = m.reponse_a ? fil.find(function (x) { return x.id === m.reponse_a; }) : null;
+              const effacable = m.envoye && Date.now() - m.date < DEUX_JOURS;
+              return (
+                <div key={m.id} id={"msg-" + m.id} className={"mag-msg-ligne" + (premier ? " premier" : "")}>
+                  {separateur ? <div className="mag-msg-jour">{jour}</div> : null}
+                  {barre ? <div className="mag-msg-repere"><span>{repere.nombre > 1 ? repere.nombre + " messages non lus" : "1 message non lu"}</span></div> : null}
+                  <div className={"mag-msg-bulle" + (m.envoye ? " envoyee" : "") + (menu === m.id ? " menu-ouvert" : "")}>
+                    <span className="mag-visuellement-cache">{m.envoye ? "Vous : " : m.expediteur_nom + " : "}</span>
+                    {cite && !m.supprime ? (
+                      <button type="button" className="mag-msg-citation" onClick={function () {
+                        const cible = document.getElementById("msg-" + cite.id);
+                        if (cible) cible.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }}>
+                        <strong>{cite.envoye ? "Vous" : cite.expediteur_nom}</strong><span>{apercu(cite)}</span>
+                      </button>
+                    ) : null}
+                    {m.supprime
+                      ? <span className="mag-msg-texte supprime"><Ban size={15} aria-hidden="true" /> {m.envoye ? "Vous avez supprimé ce message" : "Ce message a été supprimé"}</span>
+                      : <span className="mag-msg-texte">{avecLiens(m.contenu)}</span>}
+                    <span className="mag-msg-heure">
+                      {heure(m.date)}
+                      {m.envoye && !m.supprime ? (
+                        <span className={m.lu ? "lu" : ""} title={m.lu ? "Lu" : "Envoyé"}>
+                          {m.lu ? <CheckCheck size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
+                          <span className="mag-visuellement-cache">{m.lu ? "Lu" : "Envoyé"}</span>
+                        </span>
+                      ) : null}
+                    </span>
+                    {m.supprime ? null : (
+                      <button type="button" className="mag-msg-fleche" aria-label="Options du message" aria-expanded={menu === m.id}
+                        onClick={function (e) { e.stopPropagation(); setMenu(menu === m.id ? null : m.id); }}><ChevronDown size={18} /></button>
+                    )}
+                    {menu === m.id ? (
+                      <div className="mag-msg-menu">
+                        {autorisee ? <button type="button" onClick={function () { repondre(m); }}><Reply size={16} aria-hidden="true" /> Répondre</button> : null}
+                        <button type="button" onClick={function () { if (navigator.clipboard) navigator.clipboard.writeText(m.contenu).catch(function () {}); }}><Copy size={16} aria-hidden="true" /> Copier</button>
+                        {effacable ? <button type="button" onClick={function () { effacer(m); }}><Trash2 size={16} aria-hidden="true" /> Supprimer</button> : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {loin ? (
+            <button type="button" className="mag-msg-descendre" onClick={descendre} aria-label="Aller aux derniers messages">
+              <ChevronDown size={22} />{nonLus ? <span className="mag-msg-pastille">{nonLus}</span> : null}
+            </button>
+          ) : null}
+        </div>
+
+        {autorisee ? (
+          <form className="mag-msg-saisie" onSubmit={envoyer}>
+            {erreur ? <Alerte type="erreur">{erreur}</Alerte> : null}
+            {panneau === "modeles" ? (
+              <div className="mag-msg-modeles">
+                {MODELES[role === "enseignant" ? "enseignant" : "parent"].map(function (m) {
+                  return <button type="button" key={m[0]} onClick={function () { choisirModele(m[1]); }}>{m[0]}</button>;
+                })}
+              </div>
+            ) : null}
+            {panneau === "emojis" ? (
+              <div className="mag-msg-emojis">
+                {EMOJIS.map(function (x) { return <button type="button" key={x} onClick={function () { ajouterEmoji(x); }}>{x}</button>; })}
+              </div>
+            ) : null}
+            {reponse ? (
+              <div className="mag-msg-reponse">
+                <div className="mag-msg-citation"><strong>{reponse.envoye ? "Vous" : reponse.expediteur_nom}</strong><span>{apercu(reponse)}</span></div>
+                <button type="button" className="mag-msg-icone" onClick={function () { setReponse(null); }} aria-label="Annuler la réponse"><X size={20} /></button>
+              </div>
+            ) : null}
+            <div className="mag-msg-barre">
+              <button type="button" className="mag-msg-icone" onClick={function () { setPanneau(panneau === "emojis" ? null : "emojis"); }}
+                aria-label="Émojis" title="Émojis" aria-expanded={panneau === "emojis"}><Smile size={23} /></button>
+              <button type="button" className="mag-msg-icone" onClick={function () { setPanneau(panneau === "modeles" ? null : "modeles"); }}
+                aria-label="Modèles de message" title="Modèles de message" aria-expanded={panneau === "modeles"}><FileText size={21} /></button>
+              <textarea ref={saisieRef} rows={1} maxLength={3000} value={texte} aria-label="Votre message" placeholder="Écrivez un message"
+                onChange={function (e) { ecrire(e.target.value); }} onKeyDown={toucheClavier} />
+              <button type="submit" className="mag-msg-envoyer" disabled={enCours || !texte.trim()} aria-label="Envoyer" title="Envoyer"><SendHorizontal size={20} /></button>
+            </div>
+          </form>
+        ) : (
+          <div className="mag-msg-fermee">Vous ne pouvez plus écrire à cette personne au sujet de cet élève.</div>
+        )}
       </>
     );
   }
 
   return (
     <>
-      <div className="mag-page-title">Messagerie</div>
-
-      <div className="react-messagerie-disposition">
-        {/* Colonne de gauche : Formulaire de nouveau message */}
-        <div
-          className="mag-card mag-card-fixe"
-          style={{
-            backgroundColor: "#FFFFFF",
-            border: "1px solid #E2E8F0",
-            borderRadius: "10px",
-            padding: "1.3rem",
-            outline: "none",
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: "1rem", color: "#0F172A", marginBottom: "1rem" }}>
-            Nouveau message
+      {titre}
+      <div className={"mag-msg" + (ouverte ? " ouverte" : "")}>
+        <section className="mag-msg-liste" aria-label={nouveau ? "Nouvelle discussion" : "Discussions"}>
+          {nouveau ? <NouvelleDiscussion contacts={contacts} role={role} onChoisir={ouvrir} onRetour={function () { setNouveau(false); }} /> : <>
+          <div className="mag-msg-liste-haut">
+            <div className="mag-msg-haut">
+              <h2 className="mag-msg-titre">Discussions</h2>
+              <button type="button" className="mag-msg-icone" onClick={function () { setNouveau(true); }} aria-label="Nouvelle discussion" title="Nouvelle discussion"><SquarePen size={21} /></button>
+            </div>
+            <div className="mag-msg-recherche">
+              <Search size={17} aria-hidden="true" />
+              <input type="search" value={recherche} onChange={function (e) { setRecherche(e.target.value); }} aria-label="Rechercher une discussion" placeholder="Rechercher une discussion" />
+            </div>
+            <div className="mag-msg-filtres">
+              {[["toutes", "Toutes"], ["non-lues", "Non lues"]].map(function (f) {
+                return <button type="button" key={f[0]} aria-pressed={filtre === f[0]} onClick={function () { setFiltre(f[0]); }}>{f[1]}</button>;
+              })}
+            </div>
           </div>
-
-          {message ? <Alerte type={message.type}>{message.texte}</Alerte> : null}
-
-          <form onSubmit={envoyer}>
-            <div className="mag-field" style={{ marginBottom: "0.85rem" }}>
-              <label htmlFor="msg-eleve" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem", display: "block" }}>
-                À propos de l'élève
-              </label>
-              <select
-                id="msg-eleve"
-                value={eleveId}
-                onChange={function (e) { setEleveId(e.target.value); }}
-                required
-                style={{
-                  width: "100%",
-                  padding: "0.6rem",
-                  border: "1px solid #CBD5E1",
-                  borderRadius: "6px",
-                  fontSize: "0.85rem",
-                  backgroundColor: "#FFFFFF",
-                }}
-              >
-                <option value="">-- Choisir l'élève --</option>
-                {eleves.map(function (e) {
-                  const cl = e.classe ? " (" + e.classe.replace(/\s*\([^)]*\)/g, "").trim() + ")" : "";
-                  return (
-                    <option key={e.id} value={e.id}>
-                      {e.nom}{cl}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div className="mag-field" style={{ marginBottom: "0.85rem" }}>
-              <label htmlFor="msg-destinataire" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem", display: "block" }}>
-                Destinataire
-              </label>
-              <select
-                id="msg-destinataire"
-                value={destinataireId}
-                onChange={function (e) { setDestinataireId(e.target.value); }}
-                required
-                style={{
-                  width: "100%",
-                  padding: "0.6rem",
-                  border: "1px solid #CBD5E1",
-                  borderRadius: "6px",
-                  fontSize: "0.85rem",
-                  backgroundColor: "#FFFFFF",
-                }}
-              >
-                <option value="">-- Choisir le destinataire --</option>
-                {correspondants.map(function (c) {
-                  const roleLabel = c.matiere ? " • " + c.matiere : (c.role === "enseignant" ? " • Enseignant" : " • Parent");
-                  return (
-                    <option key={c.id} value={c.id}>
-                      {c.nom}{roleLabel}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            {/* Modèles de message en grille 2x2 */}
-            <div style={{ marginBottom: "0.9rem" }}>
-              <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569", display: "block", marginBottom: "0.45rem" }}>
-                Modèles de message :
-              </span>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
-                {modeles.map(function (m, idx) {
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={function () {
-                        const nomEl = eleveActif ? eleveActif.nom : "mon enfant";
-                        const nomDest = destinataireActif ? destinataireActif.nom : "";
-                        setContenu(m.generer(nomEl, nomDest));
-                      }}
-                      style={{
-                        fontSize: "0.78rem",
-                        padding: "0.5rem 0.6rem",
-                        borderRadius: "6px",
-                        border: "1px solid #CBD5E1",
-                        backgroundColor: "#FFFFFF",
-                        color: "#1E3A8A",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        textAlign: "center",
-                        lineHeight: 1.25,
-                        transition: "all 0.15s ease",
-                      }}
-                      onMouseEnter={function (e) {
-                        e.currentTarget.style.backgroundColor = "#F8FAFC";
-                        e.currentTarget.style.borderColor = "#1E3A8A";
-                      }}
-                      onMouseLeave={function (e) {
-                        e.currentTarget.style.backgroundColor = "#FFFFFF";
-                        e.currentTarget.style.borderColor = "#CBD5E1";
-                      }}
-                    >
-                      {m.titre}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mag-field" style={{ marginBottom: "1rem" }}>
-              <label htmlFor="msg-contenu" style={{ fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem", display: "block" }}>
-                Message
-              </label>
-              <textarea
-                id="msg-contenu"
-                value={contenu}
-                onChange={function (e) { setContenu(e.target.value); }}
-                required
-                rows={4}
-                style={{
-                  width: "100%",
-                  padding: "0.65rem",
-                  border: "1px solid #CBD5E1",
-                  borderRadius: "6px",
-                  fontSize: "0.85rem",
-                  fontFamily: "inherit",
-                  resize: "vertical",
-                }}
-                placeholder="Votre message..."
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="mag-btn-primary"
-              style={{
-                width: "100%",
-                padding: "0.65rem 1.6rem",
-                borderRadius: "6px",
-                backgroundColor: "#1E3A8A",
-                color: "#FFFFFF",
-                fontWeight: 600,
-                fontSize: "0.875rem",
-                cursor: enCours ? "not-allowed" : "pointer",
-              }}
-              disabled={enCours}
-            >
-              {enCours ? "Envoi en cours..." : "Envoyer"}
-            </button>
-          </form>
-        </div>
-
-        {/* Colonne de droite : Carte blanche structurée de discussion */}
-        <div
-          className="mag-card mag-card-fixe"
-          style={{
-            backgroundColor: "#FFFFFF",
-            border: "1px solid #E2E8F0",
-            borderRadius: "12px",
-            display: "flex",
-            flexDirection: "column",
-            height: "640px",
-            padding: 0,
-            overflow: "hidden",
-            boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
-            outline: "none",
-          }}
-        >
-          {/* En-tête de conversation */}
-          <div
-            style={{
-              padding: "0.9rem 1.25rem",
-              borderBottom: "1px solid #E2E8F0",
-              backgroundColor: "#FFFFFF",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "1rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-              <div
-                style={{
-                  width: "40px",
-                  height: "40px",
-                  borderRadius: "50%",
-                  backgroundColor: "#1E3A8A",
-                  color: "#FFFFFF",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  fontSize: "0.95rem",
-                  flexShrink: 0,
-                }}
-              >
-                {initialesInterlocuteur}
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#0F172A" }}>
-                  {destinataireActif ? destinataireActif.nom : "Discussion"}
-                </div>
-                <div style={{ fontSize: "0.8rem", color: "#64748B", marginTop: "0.1rem" }}>
-                  {destinataireActif && destinataireActif.matiere ? destinataireActif.matiere : "Enseignant"}
-                </div>
-              </div>
-            </div>
-
-            {eleveActif ? (
-              <div
-                style={{
-                  fontSize: "0.8rem",
-                  fontWeight: 600,
-                  color: "#1E3A8A",
-                  backgroundColor: "#EFF6FF",
-                  border: "1px solid #BFDBFE",
-                  padding: "0.3rem 0.75rem",
-                  borderRadius: "6px",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {eleveActif.nom} {classePropre ? "• " + classePropre : ""}
-              </div>
-            ) : null}
+          <div className="mag-msg-discussions">
+            {listeVisible.length === 0 ? <p className="mag-msg-vide-liste">{!discussions.length ? "Aucune discussion." : filtre === "non-lues" && !cherche ? "Aucun message non lu." : "Aucun résultat."}</p> : null}
+            {listeVisible.map(function (d) {
+              return (
+                <button type="button" key={d.cle} onClick={function () { ouvrir(d.cle); }} aria-current={d.cle === ouverte ? "true" : undefined}
+                  className={"mag-msg-discussion" + (d.cle === ouverte ? " active" : "") + (d.nonLus ? " non-lue" : "")}>
+                  <Avatar id={d.personne} nom={d.nom} />
+                  <span className="mag-msg-resume">
+                    <span className="mag-msg-haut"><strong>{d.nom}</strong><time dateTime={d.dernier.date_envoi}>{dateCourte(d.dernier.date)}</time></span>
+                    <span className="mag-msg-eleve">{[d.eleveNom, d.classe, (contactDe(d.cle) || {}).precision].filter(Boolean).join(" • ")}</span>
+                    <span className="mag-msg-haut">
+                      <span className="mag-msg-extrait">{brouillons[d.cle] && d.cle !== ouverte ? "Brouillon : " + brouillons[d.cle] : <>{d.dernier.envoye && !d.dernier.supprime ? (d.dernier.lu ? <CheckCheck size={15} className="lu" aria-label="Lu" /> : <Check size={15} aria-label="Envoyé" />) : null}{apercu(d.dernier)}</>}</span>
+                      {d.nonLus ? <span className="mag-msg-pastille">{d.nonLus}<span className="mag-visuellement-cache"> non lu{d.nonLus > 1 ? "s" : ""}</span></span> : null}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-
-          {/* Zone centrale défilante des bulles de messages */}
-          <div
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "1.2rem",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.85rem",
-              backgroundColor: "#F8FAFC",
-            }}
-          >
-            {messagesDiscussion.length === 0 ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  margin: "auto",
-                  color: "#64748B",
-                  fontSize: "0.88rem",
-                  maxWidth: "360px",
-                  lineHeight: 1.5,
-                }}
-              >
-                Aucun message dans cette discussion pour le moment. Rédigez votre premier message ci-dessous !
-              </div>
-            ) : (
-              messagesDiscussion.map(function (m) {
-                const estEnvoye = m.expediteur === monId;
-                return (
-                  <div
-                    key={m.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: estEnvoye ? "flex-end" : "flex-start",
-                      width: "100%",
-                    }}
-                  >
-                    <div
-                      style={{
-                        maxWidth: "75%",
-                        backgroundColor: estEnvoye ? "#1E3A8A" : "#F1F5F9",
-                        color: estEnvoye ? "#FFFFFF" : "#0F172A",
-                        border: estEnvoye ? "1px solid #1E3A8A" : "1px solid #E2E8F0",
-                        borderRadius: estEnvoye ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                        padding: "0.75rem 1rem",
-                        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "baseline",
-                          gap: "0.8rem",
-                          marginBottom: "0.25rem",
-                          fontSize: "0.75rem",
-                          color: estEnvoye ? "rgba(255, 255, 255, 0.85)" : "#475569",
-                          fontWeight: 600,
-                        }}
-                      >
-                        <span>{estEnvoye ? "Vous" : m.expediteur_nom}</span>
-                        <span style={{ fontSize: "0.7rem", opacity: 0.85 }}>
-                          {nomEleve(m.eleve)}
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "0.88rem",
-                          lineHeight: 1.5,
-                          whiteSpace: "pre-wrap",
-                        }}
-                      >
-                        {m.contenu}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "0.68rem",
-                          textAlign: "right",
-                          marginTop: "0.35rem",
-                          color: estEnvoye ? "rgba(255, 255, 255, 0.75)" : "#64748B",
-                        }}
-                      >
-                        {formaterDateMessage(m.date_envoi)}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Champ de réponse rapide intégré en bas de la discussion */}
-          <form
-            onSubmit={envoyerReponseRapide}
-            style={{
-              padding: "0.85rem 1.1rem",
-              backgroundColor: "#FFFFFF",
-              borderTop: "1px solid #E2E8F0",
-              display: "flex",
-              alignItems: "flex-end",
-              gap: "0.75rem",
-            }}
-          >
-            <textarea
-              value={reponseRapide}
-              onChange={function (e) { setReponseRapide(e.target.value); }}
-              onKeyDown={function (e) {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  envoyerReponseRapide(e);
-                }
-              }}
-              aria-label="Votre réponse"
-              placeholder="Écrivez votre réponse ici... (Entrée pour envoyer)"
-              rows={2}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                padding: "0.65rem 0.85rem",
-                border: "1px solid #CBD5E1",
-                borderRadius: "8px",
-                fontSize: "0.875rem",
-                fontFamily: "inherit",
-                resize: "none",
-                outline: "none",
-              }}
-            />
-            <button
-              type="submit"
-              disabled={enCours || !reponseRapide.trim()}
-              className="mag-btn-primary"
-              style={{
-                padding: "0.65rem 1.3rem",
-                borderRadius: "8px",
-                backgroundColor: "#1E3A8A",
-                color: "#FFFFFF",
-                fontWeight: 600,
-                fontSize: "0.875rem",
-                height: "44px",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: enCours || !reponseRapide.trim() ? "not-allowed" : "pointer",
-                opacity: enCours || !reponseRapide.trim() ? 0.6 : 1,
-                border: "none",
-              }}
-            >
-              {enCours ? "Envoi..." : "Envoyer"}
-            </button>
-          </form>
-        </div>
+          </>}
+        </section>
+        <section className="mag-msg-droite" aria-label="Discussion ouverte">{droite}</section>
       </div>
+      {confirmation.demande ? (
+        <ConfirmModal titre={confirmation.demande.titre} message={confirmation.demande.message} danger={confirmation.demande.danger}
+          texteConfirmer={confirmation.demande.texteConfirmer} onConfirmer={confirmation.confirmer} onAnnuler={confirmation.annuler} />
+      ) : null}
     </>
   );
 }

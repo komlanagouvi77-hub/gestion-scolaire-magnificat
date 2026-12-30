@@ -197,3 +197,130 @@ class ApiMessagerieTests(TestCase):
         )
         self.assertEqual(msg.eleve.matricule, "EL001")
         self.assertFalse(msg.lu)
+
+
+class MessageAuBonParentTests(TestCase):
+    """Un enseignant n'ecrit au sujet d'un eleve qu'aux parents DE CET ELEVE."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from scolarite.models import Classe, Eleve
+
+        self.classe = Classe.objects.create(nom="5e A", niveau="5e", annee_scolaire="2026-2027")
+        self.ama, self.koffi, self.seul = [
+            Eleve.objects.create(
+                matricule=f"E{i}", nom=nom, prenom="X", date_naissance="2012-05-10", sexe="F", classe=self.classe)
+            for i, nom in enumerate(("Ama", "Koffi", "Seul"))
+        ]
+        self.prof = Enseignant.objects.create_user(username="prof", password="Test2026!", first_name="Yao", last_name="K")
+        self.prof.classes.add(self.classe)
+        self.parent_ama = Parent.objects.create_user(username="pama", password="Test2026!")
+        self.parent_ama.eleves.add(self.ama)
+        self.parent_koffi = Parent.objects.create_user(username="pkoffi", password="Test2026!")
+        self.parent_koffi.eleves.add(self.koffi)
+        self.api = APIClient()
+
+    def _envoyer(self, auteur, destinataire, eleve, **plus):
+        self.api.force_authenticate(auteur)
+        return self.api.post("/api/messages/", {
+            "destinataire": destinataire.pk, "eleve": eleve.pk, "contenu": "Bonjour", **plus}, format="json").status_code
+
+    def _etat(self, utilisateur):
+        self.api.force_authenticate(utilisateur)
+        return self.api.get("/api/messagerie/etat/").json()
+
+    def test_jamais_au_parent_d_un_autre_eleve(self):
+        self.assertEqual(self._envoyer(self.prof, self.parent_ama, self.ama), 201)
+        for parent, eleve in ((self.parent_koffi, self.ama), (self.parent_ama, self.koffi), (self.parent_ama, self.seul)):
+            self.assertEqual(self._envoyer(self.prof, parent, eleve), 403)
+        self.assertEqual(self._envoyer(self.parent_ama, self.prof, self.koffi), 403)
+        self.client.login(username="prof", password="Test2026!")
+        adresse = reverse("communication:messagerie")
+        for contact, attendu in ((f"{self.parent_koffi.pk}:{self.ama.pk}", 404), ("x:y", 404), ("", 404),
+                                 (f"{self.parent_koffi.pk}:{self.koffi.pk}", 302)):
+            self.assertEqual(self.client.post(adresse, {"contact": contact, "contenu": "B"}).status_code, attendu)
+        self.assertEqual(Message.objects.count(), 2)
+
+    def test_contacts_proposes(self):
+        self.api.force_authenticate(self.prof)
+        contacts = {c["eleve"]: [p["id"] for p in c["personnes"]] for c in self.api.get("/api/messagerie/contacts/").json()}
+        self.assertEqual(contacts, {self.ama.pk: [self.parent_ama.pk], self.koffi.pk: [self.parent_koffi.pk], self.seul.pk: []})
+        self.api.force_authenticate(self.parent_ama)
+        contacts = self.api.get("/api/messagerie/contacts/").json()
+        self.assertEqual([(c["eleve"], c["classe"], c["personnes"][0]["nom"]) for c in contacts], [(self.ama.pk, "5e A", "Yao K")])
+
+    def test_homonymes_distingues(self):
+        for parent in (self.parent_ama, self.parent_koffi):
+            parent.first_name, parent.last_name = "Ablavi", "AGOUVI"
+            parent.save()
+        self.api.force_authenticate(self.prof)
+        lire = lambda: [p["precision"] for c in self.api.get("/api/messagerie/contacts/").json() for p in c["personnes"]]
+        self.assertEqual(lire(), ["compte pama", "compte pkoffi"])
+        self.parent_koffi.first_name = "Kossi"
+        self.parent_koffi.save()
+        self.assertEqual(lire(), ["", ""])
+
+    def test_compte_desactive_ne_recoit_plus_rien(self):
+        self.parent_ama.is_active = False
+        self.parent_ama.save()
+        self.assertEqual(self._envoyer(self.prof, self.parent_ama, self.ama), 403)
+
+    def test_non_lus_puis_lus(self):
+        self.assertEqual(self._envoyer(self.prof, self.parent_ama, self.ama, lu=True), 201)  # "lu" impose a non
+        self._envoyer(self.prof, self.parent_ama, self.ama)
+        avant = self._etat(self.prof)
+        self.assertEqual((avant["non_lus"], self._etat(self.parent_ama)["non_lus"]), (0, 2))
+        discussion = {"personne": self.parent_ama.pk, "eleve": self.ama.pk}
+        self.api.force_authenticate(self.prof)  # l'expediteur ne peut pas les marquer lus
+        self.assertEqual(self.api.post("/api/messagerie/lue/", discussion, format="json").json(), {"lus": 0})
+        self.api.force_authenticate(self.parent_ama)
+        self.assertEqual(self.api.post("/api/messagerie/lue/", {"personne": "x"}, format="json").status_code, 400)
+        self.assertEqual(self.api.post(
+            "/api/messagerie/lue/", {"personne": self.prof.pk, "eleve": self.ama.pk}, format="json").json(), {"lus": 2})
+        self.assertEqual(self._etat(self.parent_ama)["non_lus"], 0)
+        self.assertNotEqual(self._etat(self.prof)["version"], avant["version"])  # l'enseignant voit « Lu »
+
+    def test_repondre_seulement_dans_la_meme_discussion(self):
+        self._envoyer(self.prof, self.parent_ama, self.ama)
+        cite = Message.objects.get()
+        self.assertEqual(self._envoyer(self.parent_ama, self.prof, self.ama, reponse_a=cite.pk), 201)
+        self.assertEqual(self._envoyer(self.prof, self.parent_koffi, self.koffi, reponse_a=cite.pk), 400)
+
+    def test_suppression_laisse_une_trace(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self._envoyer(self.prof, self.parent_ama, self.ama)
+        self._envoyer(self.prof, self.parent_ama, self.ama)
+        ancien, recent = Message.objects.order_by("pk")
+        Message.objects.filter(pk=ancien.pk).update(date_envoi=timezone.now() - timedelta(days=3))
+        version = self._etat(self.parent_ama)["version"]
+        self.assertEqual(self.api.delete(f"/api/messages/{recent.pk}/").status_code, 403)  # le destinataire
+        self.api.force_authenticate(self.prof)
+        self.assertEqual(self.api.delete(f"/api/messages/{ancien.pk}/").status_code, 403)  # trop tard
+        self.assertEqual(self.api.delete(f"/api/messages/{recent.pk}/").status_code, 204)
+        recent.refresh_from_db()
+        self.assertEqual((recent.contenu, recent.supprime), ("", True))
+        self.assertNotEqual(self._etat(self.parent_ama)["version"], version)
+
+    def test_reserve_aux_enseignants_et_parents(self):
+        admin = Administrateur.objects.create_user(username="chef", password="Test2026!")
+        self.api.force_authenticate(admin)
+        for adresse in ("contacts", "etat"):
+            self.assertEqual(self.api.get(f"/api/messagerie/{adresse}/").status_code, 403)
+
+    def test_nombre_de_requetes_stable(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def compter():
+            with CaptureQueriesContext(connection) as requetes:
+                self.api.get("/api/messagerie/contacts/")
+                self.api.get("/api/messages/")
+            return len(requetes)
+
+        self._envoyer(self.prof, self.parent_ama, self.ama)
+        avant = compter()
+        for _ in range(5):
+            self._envoyer(self.prof, self.parent_koffi, self.koffi)
+        self.assertEqual(compter(), avant)

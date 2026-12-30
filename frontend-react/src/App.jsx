@@ -1,6 +1,7 @@
 // src/App.jsx
 import { useState, useEffect, lazy, Suspense } from "react";
 import { obtenirTokenStocke, obtenirUtilisateurStocke, obtenirRoleStocke, enregistrerSession, effacerSession, fermerSessionServeur, recupererProfil, nomAffichage, obtenirParametres, EVENEMENT_SESSION_EXPIREE } from "./api.js";
+import { useMessagesNonLus } from "./messagerie.js";
 import Sidebar, { ONGLETS_PAR_ROLE } from "./components/Sidebar.jsx";
 import Header from "./components/Header.jsx";
 import Login from "./pages/Login.jsx";
@@ -142,6 +143,8 @@ export default function App() {
     return function () { window.removeEventListener(EVENEMENT_SESSION_EXPIREE, gererExpiration); };
   }, []);
 
+  const messagesNonLus = useMessagesNonLus(token, role, page === "messagerie");
+
   if (page === "mot-de-passe-oublie" || page.indexOf("nouveau-mot-de-passe/") === 0) {
     const oublierSession = function () { effacerSession(); setToken(null); setUtilisateur(null); setRole(null); };
     return <Suspense fallback={<Spinner />}><MotDePasseOublie page={page} onTermine={oublierSession} /></Suspense>;
@@ -242,6 +245,7 @@ export default function App() {
         onDeconnexion={demanderDeconnexion}
         mobileOuvert={menuMobileOuvert}
         onFermerMobile={function () { setMenuMobileOuvert(false); }}
+        messagesNonLus={messagesNonLus}
       />
       <div className="react-zone-principale">
         <Header

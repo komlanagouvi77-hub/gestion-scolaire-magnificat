@@ -20,9 +20,28 @@ class EvenementSerializer(serializers.ModelSerializer):
 
 
 class MessageSerializer(serializers.ModelSerializer):
-    expediteur_nom = serializers.CharField(source="expediteur.get_full_name", read_only=True)
+    expediteur_nom = serializers.SerializerMethodField()
+    destinataire_nom = serializers.SerializerMethodField()
+    eleve_nom = serializers.SerializerMethodField()
+    classe = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
-        fields = ["id", "expediteur", "expediteur_nom", "destinataire", "eleve", "contenu", "date_envoi", "lu"]
-        read_only_fields = ["expediteur", "date_envoi"]
+        fields = [
+            "id", "expediteur", "expediteur_nom", "destinataire", "destinataire_nom",
+            "eleve", "eleve_nom", "classe", "contenu", "date_envoi", "lu", "reponse_a", "supprime",
+        ]
+        read_only_fields = ["expediteur", "date_envoi", "supprime"]
+        extra_kwargs = {"contenu": {"max_length": 3000}}
+
+    def get_expediteur_nom(self, obj) -> str:
+        return obj.expediteur.get_full_name() or obj.expediteur.username
+
+    def get_destinataire_nom(self, obj) -> str:
+        return obj.destinataire.get_full_name() or obj.destinataire.username
+
+    def get_eleve_nom(self, obj) -> str:
+        return f"{obj.eleve.nom} {obj.eleve.prenom}"
+
+    def get_classe(self, obj) -> str:
+        return obj.eleve.classe.nom if obj.eleve.classe else ""

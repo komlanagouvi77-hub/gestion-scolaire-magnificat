@@ -340,8 +340,19 @@ export function refuserDemandeAcces(token, id, motif) {
     body: JSON.stringify({ motif_refus: motif || "" }),
   });
 }
-export function obtenirCorrespondantsMessagerie(token) {
-  return requete("messagerie/correspondants/", token);
+export function obtenirContactsMessagerie(token) {
+  return requete("messagerie/contacts/", token);
+}
+
+export function obtenirEtatMessagerie(token) {
+  return requete("messagerie/etat/", token);
+}
+
+export function marquerDiscussionLue(token, personne, eleve) {
+  return requete("messagerie/lue/", token, {
+    method: "POST",
+    body: JSON.stringify({ personne: personne, eleve: eleve }),
+  });
 }
 
 export function approuverConge(token, id) {
