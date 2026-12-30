@@ -47,7 +47,15 @@
         {% block contenu %}{% endblock %}
     </div>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
+        // Le texte vient d'un attribut : il n'est jamais execute comme du code.
+        document.addEventListener("submit", function (evt) {
+            var texte = evt.target.getAttribute("data-confirmer");
+            if (texte && !window.confirm(texte)) evt.preventDefault();
+        });
+        document.addEventListener("click", function (evt) {
+            if (evt.target.closest("[data-imprimer]")) window.print();
+        });
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", function () {
                 navigator.serviceWorker.register("{% static 'js/sw.js' %}").catch(function () {

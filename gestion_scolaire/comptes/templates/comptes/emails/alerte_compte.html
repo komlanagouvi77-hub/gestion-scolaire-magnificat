@@ -1,0 +1,18 @@
+{% extends "comptes/emails/base_email.html" %}
+
+{% block titre %}{{ sujet }} - {{ nom_ecole }}{% endblock %}
+{% block statut %}Sécurité de votre compte{% endblock %}
+
+{% block contenu %}
+<p style="margin:0 0 16px; font-size:16px;">Bonjour <strong>{{ prenom }}</strong>,</p>
+
+<p style="margin:0 0 18px;">
+  Compte : <strong>{{ username }}</strong><br>
+  {{ quoi }} le {{ quand }} (heure de Lomé).
+</p>
+
+<p style="margin:0 0 12px;">Si c'est bien vous, ou si vous l'avez demandé à l'école, vous n'avez rien à faire.</p>
+<p style="margin:0 0 12px;"><strong>Sinon, {{ conseil }}</strong></p>
+{% endblock %}
+
+{% block cta %}{% endblock %}

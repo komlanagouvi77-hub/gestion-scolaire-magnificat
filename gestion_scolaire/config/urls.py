@@ -84,17 +84,17 @@ def bulletin_direct_bloque(request, chemin_fichier):
     """
     from scolarite.models import Bulletin
     from scolarite.views import telecharger_bulletin_view
-    from rest_framework.authtoken.models import Token
+    from rest_framework.exceptions import AuthenticationFailed
+    from config.jeton import JetonAuthentication
 
     utilisateur = request.user
     if not (utilisateur and utilisateur.is_authenticated):
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Token "):
-            cle_token = auth_header.split(" ", 1)[1].strip()
-            token_obj = Token.objects.select_related("user").filter(key=cle_token).first()
-            if token_obj:
-                utilisateur = token_obj.user
-                request.user = utilisateur
+        try:
+            identite = JetonAuthentication().authenticate(request)
+        except AuthenticationFailed:
+            identite = None
+        if identite:
+            utilisateur = request.user = identite[0]
 
     if not (utilisateur and utilisateur.is_authenticated):
         return HttpResponseForbidden(

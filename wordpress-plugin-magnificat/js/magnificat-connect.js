@@ -223,19 +223,19 @@ document.addEventListener("DOMContentLoaded", function () {
           htmlCert += '      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
           htmlCert += '      Document Officiellement Certifié Conforme';
           htmlCert += '    </div>';
-          htmlCert += '    <span class="mag-certificat-id">Matricule : ' + echapperHtml(cert.matricule) + ' &bull; Réf : #' + cert.bulletin_id + '</span>';
+          htmlCert += '    <span class="mag-certificat-id">Matricule : ' + echapperHtml(cert.matricule) + ' &bull; Réf : #' + echapperHtml(String(cert.bulletin_id)) + '</span>';
           htmlCert += '  </div>';
 
           htmlCert += '  <div class="mag-certificat-corps">';
           htmlCert += '    <div class="mag-certificat-ligne"><strong>Élève :</strong> <span>' + echapperHtml(cert.eleve_nom) + '</span></div>';
           htmlCert += '    <div class="mag-certificat-ligne"><strong>Classe :</strong> <span>' + echapperHtml(cert.classe) + ' (' + echapperHtml(cert.annee_scolaire) + ')</span></div>';
-          htmlCert += '    <div class="mag-certificat-ligne"><strong>Période :</strong> <span>' + cert.trimestre + 'e Trimestre</span></div>';
-          htmlCert += '    <div class="mag-certificat-ligne"><strong>Moyenne Générale :</strong> <div><span class="mag-note-sur-20">' + (cert.moyenne_generale !== null ? cert.moyenne_generale.toFixed(2) : '--') + ' / 20</span> (Rang : ' + echapperHtml(cert.rang) + ')</div></div>';
+          htmlCert += '    <div class="mag-certificat-ligne"><strong>Période :</strong> <span>' + echapperHtml(String(cert.trimestre)) + 'e Trimestre</span></div>';
+          htmlCert += '    <div class="mag-certificat-ligne"><strong>Moyenne Générale :</strong> <div><span class="mag-note-sur-20">' + (cert.moyenne_generale !== null ? Number(cert.moyenne_generale).toFixed(2) : '--') + ' / 20</span> (Rang : ' + echapperHtml(cert.rang) + ')</div></div>';
           htmlCert += '    <div class="mag-certificat-ligne"><strong>Décision du Conseil :</strong> <span class="mag-mention-badge">' + echapperHtml(cert.decision_conseil) + '</span></div>';
           htmlCert += '  </div>';
 
           htmlCert += '  <div class="mag-certificat-actions">';
-          htmlCert += '    <a href="' + echapperHtml(cert.url_officielle) + '" target="_blank" rel="noopener noreferrer" class="mag-btn-certificat">';
+          htmlCert += '    <a href="' + echapperHtml(/^https?:\/\//.test(cert.url_officielle) ? cert.url_officielle : "#") + '" target="_blank" rel="noopener noreferrer" class="mag-btn-certificat">';
           htmlCert += '      Consulter la fiche légale d\'attestation &rarr;';
           htmlCert += '    </a>';
           htmlCert += '  </div>';
@@ -418,6 +418,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!texte) return "";
     var div = document.createElement("div");
     div.textContent = texte;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 });

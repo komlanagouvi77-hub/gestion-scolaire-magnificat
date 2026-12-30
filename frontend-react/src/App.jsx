@@ -1,6 +1,6 @@
 // src/App.jsx
 import { useState, useEffect, lazy, Suspense } from "react";
-import { obtenirTokenStocke, obtenirUtilisateurStocke, obtenirRoleStocke, enregistrerSession, effacerSession, recupererProfil, nomAffichage, obtenirParametres, EVENEMENT_SESSION_EXPIREE } from "./api.js";
+import { obtenirTokenStocke, obtenirUtilisateurStocke, obtenirRoleStocke, enregistrerSession, effacerSession, fermerSessionServeur, recupererProfil, nomAffichage, obtenirParametres, EVENEMENT_SESSION_EXPIREE } from "./api.js";
 import Sidebar, { ONGLETS_PAR_ROLE } from "./components/Sidebar.jsx";
 import Header from "./components/Header.jsx";
 import Login from "./pages/Login.jsx";
@@ -32,6 +32,7 @@ const Evenements = lazy(function () { return import("./pages/Evenements.jsx"); }
 const GestionConges = lazy(function () { return import("./pages/GestionConges.jsx"); });
 const SituationFinanciere = lazy(function () { return import("./pages/SituationFinanciere.jsx"); });
 const MonCompte = lazy(function () { return import("./pages/MonCompte.jsx"); });
+const MotDePasseOublie = lazy(function () { return import("./pages/MotDePasseOublie.jsx"); });
 const FicheEleve = lazy(function () { return import("./pages/FicheEleve.jsx"); });
 
 function lirePageDepuisUrl() {
@@ -127,6 +128,11 @@ export default function App() {
     window.location.hash = "";
   };
 
+  const demanderDeconnexion = function () {
+    fermerSessionServeur(token);
+    seDeconnecter();
+  };
+
   useEffect(function () {
     const gererExpiration = function () {
       setSessionExpiree(true);
@@ -135,6 +141,11 @@ export default function App() {
     window.addEventListener(EVENEMENT_SESSION_EXPIREE, gererExpiration);
     return function () { window.removeEventListener(EVENEMENT_SESSION_EXPIREE, gererExpiration); };
   }, []);
+
+  if (page === "mot-de-passe-oublie" || page.indexOf("nouveau-mot-de-passe/") === 0) {
+    const oublierSession = function () { effacerSession(); setToken(null); setUtilisateur(null); setRole(null); };
+    return <Suspense fallback={<Spinner />}><MotDePasseOublie page={page} onTermine={oublierSession} /></Suspense>;
+  }
 
   if (!token) {
     if (page === "demande-acces") {
@@ -228,7 +239,7 @@ export default function App() {
         nomEcole={nomEcole}
         anneeActive={anneeActive}
         logoUrl={parametres ? parametres.logo : null}
-        onDeconnexion={seDeconnecter}
+        onDeconnexion={demanderDeconnexion}
         mobileOuvert={menuMobileOuvert}
         onFermerMobile={function () { setMenuMobileOuvert(false); }}
       />
@@ -237,7 +248,7 @@ export default function App() {
           utilisateur={utilisateur}
           role={role}
           parametres={parametres}
-          onDeconnexion={seDeconnecter}
+          onDeconnexion={demanderDeconnexion}
           onBasculerMenu={function () { setMenuMobileOuvert(function (v) { return !v; }); }}
         />
         <main className="react-contenu" key={page}>

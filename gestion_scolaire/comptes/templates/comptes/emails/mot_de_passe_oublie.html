@@ -1,0 +1,25 @@
+{% extends "comptes/emails/base_email.html" %}
+
+{% block titre %}Nouveau mot de passe - {{ nom_ecole }}{% endblock %}
+{% block statut %}Mot de passe oublié{% endblock %}
+
+{% block contenu %}
+<p style="margin:0 0 16px; font-size:16px;">Bonjour <strong>{{ prenom }}</strong>,</p>
+
+<p style="margin:0 0 18px;">
+  Vous avez demandé un nouveau mot de passe pour le compte <strong>{{ username }}</strong>.
+  Cliquez sur ce bouton pour le choisir :
+</p>
+
+<p style="margin:0 0 20px; text-align:center;">
+  <a href="{{ lien }}" style="display:inline-block; background-color:#1E3A8A; color:#FFFFFF; text-decoration:none; font-weight:700; padding:12px 26px; border-radius:6px;">Choisir un nouveau mot de passe</a>
+</p>
+
+<p style="margin:0 0 12px;">Ce lien est valable <strong>une heure</strong> et ne sert qu'une seule fois.</p>
+<p style="margin:0 0 12px;">
+  Si vous n'avez rien demandé, ignorez ce message : votre mot de passe reste le même. Ne transmettez ce lien à personne,
+  même à une personne qui dit appeler de l'école.
+</p>
+{% endblock %}
+
+{% block cta %}{% endblock %}

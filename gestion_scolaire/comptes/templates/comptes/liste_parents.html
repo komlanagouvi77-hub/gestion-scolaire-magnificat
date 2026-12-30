@@ -73,7 +73,7 @@
             <td>{% for e in parent.eleves.all %}<span class="mag-badge">{{ e.nom }} {{ e.prenom }}</span>{% empty %}-{% endfor %}</td>
             <td>
                 <a href="{% url 'comptes:modifier_parent' parent.id %}" class="mag-btn-lien">Modifier →</a>
-                <form method="post" action="{% url 'comptes:supprimer_parent' parent.id %}" style="display:inline;" onsubmit="return confirm('Supprimer le compte de {{ parent.username }} ?');">
+                <form method="post" action="{% url 'comptes:supprimer_parent' parent.id %}" style="display:inline;" data-confirmer="Supprimer le compte de {{ parent.username }} ?">
                     {% csrf_token %}
                     <button type="submit" style="background:none;border:none;color:var(--red-600);font-weight:600;font-size:0.83rem;cursor:pointer;padding:0.35rem 0.5rem;">Supprimer</button>
                 </form>

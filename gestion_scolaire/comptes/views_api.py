@@ -1,6 +1,5 @@
 import logging
 import tempfile
-import time
 import unicodedata
 
 from django.contrib.auth.password_validation import validate_password
@@ -9,7 +8,6 @@ from django.core.exceptions import ValidationError
 from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.decorators import action, api_view, parser_classes, permission_classes
 from rest_framework.exceptions import PermissionDenied
@@ -22,6 +20,8 @@ from rest_framework import serializers
 
 from django.shortcuts import get_object_or_404
 
+from comptes.tentatives import MAX_ECHECS, essais_restants, remettre_a_zero, secondes_de_blocage
+from config.jeton import COOKIE, fermer_session, ouvrir_session, remettre_jeton
 from config.sauvegarde import ecrire_sauvegarde
 
 
@@ -32,97 +32,50 @@ def sans_accents(texte):
     return "".join(c for c in texte if unicodedata.category(c) != "Mn").lower().strip()
 
 
-def _obtenir_ip_client(request):
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "unknown")
-
-
 class ConnexionSecuriseeView(APIView):
     """
-    Vue d'authentification par jeton (Token) avec protection anti-brute-force intégrée.
-    - Suivi des tentatives infructueuses par nom d'utilisateur et IP avec django.core.cache.
-    - Blocage automatique temporaire pendant 300 secondes (5 minutes) après 5 échecs consécutifs (HTTP 429).
-    - Réinitialisation immédiate du compteur à zéro dès qu'une tentative réussit.
-    - Message clair avec le nombre d'essais restants entre 1 et 4 échecs.
+    Connexion de l'application : renvoie le jeton, ou un message clair avec les
+    essais restants puis le temps de blocage (regle dans comptes/tentatives.py).
     """
     permission_classes = [AllowAny]
     serializer_class = AuthTokenSerializer
 
     def post(self, request, *args, **kwargs):
-        username_raw = str(request.data.get("username", "")).strip()
-        ip_client = _obtenir_ip_client(request)
+        identifiant = str(request.data.get("username", "")).strip()
 
-        cle_base = username_raw.lower() if username_raw else f"ip_{ip_client}"
-        cle_blocage = f"auth_lock_{cle_base}"
-        cle_tentatives = f"auth_tentatives_{cle_base}"
+        # Pendant un blocage, le mot de passe n'est meme pas verifie.
+        if not secondes_de_blocage(identifiant):
+            serializer = self.serializer_class(data=request.data, context={"request": request})
+            if serializer.is_valid():
+                utilisateur = serializer.validated_data["user"]
+                remettre_a_zero(identifiant)
+                return remettre_jeton(request, Response({}), ouvrir_session(utilisateur))
 
-        # 1. Vérification d'un verrouillage en cours
-        lock_info = cache.get(cle_blocage)
-        now = time.time()
-        if lock_info:
-            expire_at = lock_info.get("expire_at", 0)
-            retry_after = max(1, int(expire_at - now))
-            if retry_after > 0:
-                return Response(
-                    {
-                        "detail": "Compte temporairement bloqué suite à plusieurs tentatives erronées.",
-                        "bloque": True,
-                        "retry_after": retry_after,
-                        "temps_restant": retry_after,
-                    },
-                    status=status.HTTP_429_TOO_MANY_REQUESTS,
-                    headers={"Retry-After": str(retry_after)},
-                )
-            else:
-                cache.delete(cle_blocage)
-                cache.delete(cle_tentatives)
-
-        # 2. Validation des identifiants avec AuthTokenSerializer
-        serializer = self.serializer_class(data=request.data, context={"request": request})
-        if serializer.is_valid():
-            # Succès : Réinitialisation immédiate du compteur d'échecs
-            cache.delete(cle_tentatives)
-            cache.delete(cle_blocage)
-            user = serializer.validated_data["user"]
-            token, _ = Token.objects.get_or_create(user=user)
-            return Response({"token": token.key})
-
-        # 3. Échec de connexion : Incrémentation du compteur
-        MAX_ECHECS = 5
-        DUREE_BLOCAGE = 300  # 5 minutes (300 secondes)
-
-        echecs = cache.get(cle_tentatives, 0) + 1
-
-        if echecs >= MAX_ECHECS:
-            expire_at = now + DUREE_BLOCAGE
-            cache.set(cle_blocage, {"expire_at": expire_at}, timeout=DUREE_BLOCAGE)
-            cache.delete(cle_tentatives)
+        attente = secondes_de_blocage(identifiant)
+        if attente:
             return Response(
                 {
                     "detail": "Compte temporairement bloqué suite à plusieurs tentatives erronées.",
                     "bloque": True,
-                    "retry_after": DUREE_BLOCAGE,
-                    "temps_restant": DUREE_BLOCAGE,
+                    "retry_after": attente,
+                    "temps_restant": attente,
                 },
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
-                headers={"Retry-After": str(DUREE_BLOCAGE)},
+                headers={"Retry-After": str(attente)},
             )
-        else:
-            cache.set(cle_tentatives, echecs, timeout=DUREE_BLOCAGE)
-            restantes = MAX_ECHECS - echecs
-            pluriel = "s" if restantes > 1 else ""
-            msg = f"Identifiants incorrects. Il vous reste {restantes} tentative{pluriel} avant blocage temporaire."
-            return Response(
-                {
-                    "detail": msg,
-                    "non_field_errors": [msg],
-                    "tentatives_restantes": restantes,
-                    "echecs": echecs,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+
+        restantes = essais_restants(identifiant)
+        pluriel = "s" if restantes > 1 else ""
+        msg = f"Identifiants incorrects. Il vous reste {restantes} tentative{pluriel} avant blocage temporaire."
+        return Response(
+            {
+                "detail": msg,
+                "non_field_errors": [msg],
+                "tentatives_restantes": restantes,
+                "echecs": MAX_ECHECS - restantes,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
 connexion_securisee_view = ConnexionSecuriseeView.as_view()
 
@@ -141,6 +94,7 @@ from .serializers import (
     "id": serializers.IntegerField(),
     "username": serializers.CharField(),
     "full_name": serializers.CharField(),
+    "email": serializers.CharField(),
     "role": serializers.CharField(allow_null=True),
     "classes": serializers.ListField(child=serializers.DictField(), required=False),
     "matieres": serializers.ListField(child=serializers.DictField(), required=False),
@@ -168,6 +122,7 @@ def qui_suis_je(request):
         "id": utilisateur.id,
         "username": utilisateur.username,
         "full_name": utilisateur.get_full_name(),
+        "email": utilisateur.email,
         "role": role,
     }
 
@@ -258,8 +213,19 @@ def changer_mot_de_passe(request):
     utilisateur.set_password(nouveau)
     utilisateur.save(update_fields=["password"])
     cache.delete(cle)
-    Token.objects.filter(user=utilisateur).delete()
-    return Response({"token": Token.objects.create(user=utilisateur).key})
+    fermer_session(utilisateur)
+    return remettre_jeton(request, Response({}), ouvrir_session(utilisateur))
+
+
+@extend_schema(request=None, responses={204: None})
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def deconnexion(request):
+    """Annule le jeton sur le serveur : une copie volee ne sert plus a rien."""
+    fermer_session(request.user)
+    reponse = Response(status=204)
+    reponse.delete_cookie(COOKIE, path="/", samesite="Strict")
+    return reponse
 
 
 @extend_schema(responses={(200, "application/gzip"): bytes})

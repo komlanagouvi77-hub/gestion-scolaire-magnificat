@@ -573,3 +573,354 @@ class SauvegardeRestaurationTests(TransactionTestCase):
         self.assertTrue(Enseignant.objects.get().check_password("Test2026!"))
         # Les numeros automatiques repartent apres les donnees restaurees.
         Eleve.objects.create(matricule="S2", nom="Suite", prenom="A", date_naissance=date(2013, 1, 1), sexe="M")
+
+
+class ProtectionXssEtJetonTests(TestCase):
+    """Le jeton ne doit etre ni lisible par JavaScript, ni reutilisable apres deconnexion."""
+
+    PIEGE = "');alert(1);//<script>alert(1)</script>"
+
+    def setUp(self):
+        from comptes.models import Administrateur
+
+        self.admin = Administrateur.objects.create_user(username="chef", password="Baobab-Lagune-4471")
+
+    def _connecter(self, **entetes):
+        return self.client.post("/api/token/", {"username": "chef", "password": "Baobab-Lagune-4471"}, headers=entetes)
+
+    def test_le_navigateur_ne_recoit_jamais_le_vrai_jeton_en_clair(self):
+        reponse = self._connecter(**{"X-Session": "cookie"})
+        self.assertEqual(reponse.json(), {"token": "cookie"})
+        cookie = reponse.cookies["magnificat_jeton"]
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Strict")
+        self.assertTrue(cookie["secure"])  # les tests tournent avec DEBUG=False
+        self.assertEqual(self.client.get("/api/whoami/", headers={"Authorization": "Token cookie"}).status_code, 200)
+
+    def test_le_cookie_seul_n_autorise_rien(self):
+        self._connecter(**{"X-Session": "cookie"})
+        self.assertEqual(self.client.get("/api/whoami/").status_code, 401)
+
+    def test_un_jeton_vole_ne_sert_plus_apres_deconnexion(self):
+        vole = {"Authorization": "Token " + self._connecter().json()["token"]}
+        self.assertEqual(self.client.get("/api/whoami/", headers=vole).status_code, 200)
+        self._connecter(**{"X-Session": "cookie"})
+        self.assertEqual(self.client.post("/api/deconnexion/", headers={"Authorization": "Token cookie"}).status_code, 204)
+        self.assertEqual(self.client.get("/api/whoami/", headers=vole).status_code, 401)
+        self.assertEqual(self.client.get("/api/whoami/", headers={"Authorization": "Token cookie"}).status_code, 401)
+
+    def test_un_jeton_expire_apres_sept_jours(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rest_framework.authtoken.models import Token
+
+        cle = self._connecter().json()["token"]
+        Token.objects.update(created=timezone.now() - timedelta(days=8))
+        self.assertEqual(self.client.get("/api/whoami/", headers={"Authorization": "Token " + cle}).status_code, 401)
+        self.assertNotEqual(self._connecter().json()["token"], cle)
+
+    def test_changer_de_mot_de_passe_garde_le_jeton_cache(self):
+        self._connecter(**{"X-Session": "cookie"})
+        reponse = self.client.post(
+            "/api/mot-de-passe/", {"ancien": "Baobab-Lagune-4471", "nouveau": "Rocher-Bleu-3141"},
+            headers={"Authorization": "Token cookie"},
+        )
+        self.assertEqual(reponse.json(), {"token": "cookie"})
+        self.assertEqual(self.client.get("/api/whoami/", headers={"Authorization": "Token cookie"}).status_code, 200)
+
+    def test_les_scripts_injectes_sont_interdits_par_le_navigateur(self):
+        for adresse in ("/app/", "/admin/login/", "/comptes/connexion/", "/api/identite-publique/"):
+            regles = dict(r.strip().split(" ", 1) for r in self.client.get(adresse)["Content-Security-Policy"].split(";"))
+            self.assertNotIn("unsafe", regles["script-src"], adresse)
+            self.assertEqual(regles["object-src"], "'none'", adresse)
+        self.assertNotRegex(self.client.get("/app/").content.decode(), r"<script(?![^>]*\bsrc=)")
+
+    def test_un_nom_piege_n_est_jamais_place_dans_du_javascript(self):
+        from scolarite.models import Classe, Eleve, Matiere
+
+        classe = Classe.objects.create(nom="6e" + self.PIEGE, niveau="6e", annee_scolaire="2026-2027")
+        Matiere.objects.create(nom=self.PIEGE, coefficient=1)
+        eleve = Eleve.objects.create(
+            matricule="X1", nom=self.PIEGE, prenom="A", date_naissance="2012-01-01", sexe="F", classe=classe,
+        )
+        self.client.force_login(self.admin)
+        for adresse in ("/scolarite/classes/liste/", "/scolarite/matieres/liste/", f"/scolarite/eleves/{eleve.pk}/modifier/"):
+            page = self.client.get(adresse)
+            self.assertEqual(page.status_code, 200, adresse)
+            self.assertContains(page, "data-confirmer=")
+            self.assertNotRegex(page.content.decode(), r"\son[a-z]+=")
+            self.assertNotContains(page, "<script>alert(1)")
+
+    def test_un_site_inconnu_n_est_pas_de_confiance(self):
+        from django.conf import settings
+
+        self.assertFalse(settings.CORS_ALLOW_CREDENTIALS)
+        self.assertNotIn("https://*.onrender.com", settings.CSRF_TRUSTED_ORIGINS)
+
+
+class BlocageMotDePasseTests(TestCase):
+    """La limite de 5 essais vaut pour toutes les portes d'entree."""
+
+    BON = "Baobab-Lagune-4471"
+
+    def setUp(self):
+        from django.core.cache import cache
+        from comptes.models import Administrateur
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        Administrateur.objects.create_user(username="chef", password=self.BON, is_staff=True)
+
+    def _essayer(self, adresse, mot_de_passe):
+        reponse = self.client.post(adresse, {"username": "chef", "password": mot_de_passe})
+        return reponse.status_code in (200, 302) and (
+            "token" in reponse.json() if adresse.startswith("/api/") else reponse.status_code == 302
+        )
+
+    def test_cinq_erreurs_bloquent_toutes_les_pages_de_connexion(self):
+        from django.core.cache import cache
+
+        pages = ["/api/token/", "/admin/login/", "/comptes/connexion/"]
+        for attaquee in pages:
+            cache.clear()
+            for _ in range(5):
+                self.assertFalse(self._essayer(attaquee, "faux"))
+            for page in pages:
+                with self.subTest(attaquee=attaquee, page=page):
+                    self.assertFalse(self._essayer(page, self.BON))
+            cache.clear()  # fin des 5 minutes
+            self.assertTrue(self._essayer(attaquee, self.BON))
+            self.client.logout()
+
+    def test_une_connexion_reussie_remet_le_compteur_a_zero(self):
+        for page in ("/api/token/", "/admin/login/"):
+            for _ in range(2):
+                for _ in range(4):
+                    self._essayer(page, "faux")
+                self.assertTrue(self._essayer(page, self.BON), page)
+                self.client.logout()
+
+    def test_le_blocage_ne_touche_pas_les_autres_comptes(self):
+        from comptes.models import Parent
+
+        Parent.objects.create_user(username="maman", password=self.BON)
+        for _ in range(6):
+            self._essayer("/api/token/", "faux")
+        reponse = self.client.post("/api/token/", {"username": "maman", "password": self.BON})
+        self.assertIn("token", reponse.json())
+
+
+class MotDePasseOublieTests(TestCase):
+    BON = "Baobab-Lagune-4471"
+    NOUVEAU = "Rocher-Bleu-3141"
+
+    def setUp(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from comptes import mot_de_passe_oublie
+        from comptes.models import Administrateur, Enseignant, Parent
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        envoi = patch.object(mot_de_passe_oublie, "_en_arriere_plan", self._envoyer)
+        envoi.start()
+        self.addCleanup(envoi.stop)
+        cles = patch.dict(os.environ, {"BREVO_API_KEY": "", "RESEND_API_KEY": ""})
+        cles.start()
+        self.addCleanup(cles.stop)
+        Enseignant.objects.create_user(username="prof", password=self.BON, email="prof@exemple.tg")
+        Administrateur.objects.create_user(username="chef", password=self.BON, email="chef@exemple.tg")
+        Parent.objects.create_user(username="maman", password=self.BON)
+
+    @staticmethod
+    def _envoyer(messages):
+        from comptes.emails import envoyer_email_mot_de_passe_oublie
+
+        for message in messages:
+            envoyer_email_mot_de_passe_oublie(*message)
+
+    def _demander(self, identifiant, **options):
+        return self.client.post("/api/mot-de-passe-oublie/", {"identifiant": identifiant}, **options)
+
+    def _lien(self):
+        import re
+        from django.core import mail
+
+        return re.search(r"#/nouveau-mot-de-passe/([^/\s]+)/(\S+)", mail.outbox[-1].body).groups()
+
+    def _choisir(self, uid, jeton, nouveau):
+        return self.client.post("/api/nouveau-mot-de-passe/", {"uid": uid, "jeton": jeton, "nouveau": nouveau})
+
+    def _jeton(self, utilisateur, mot_de_passe):
+        return self.client.post("/api/token/", {"username": utilisateur, "password": mot_de_passe}).json().get("token")
+
+    def test_enseignant_et_administrateur_se_debrouillent_seuls(self):
+        from django.core import mail
+
+        for compte, identifiant in (("prof", "PROF"), ("chef", "chef@exemple.tg")):
+            with self.subTest(compte=compte):
+                ancien = self._jeton(compte, self.BON)
+                for _ in range(5):
+                    self._jeton(compte, "faux")  # compte bloque : le lien doit le debloquer
+                self.assertEqual(self._demander(identifiant).status_code, 200)
+                self.assertEqual(mail.outbox[-1].to, [f"{compte}@exemple.tg"])
+                uid, jeton = self._lien()
+                self.assertEqual(self._choisir(uid, jeton, self.NOUVEAU).status_code, 200)
+                self.assertIsNotNone(self._jeton(compte, self.NOUVEAU))
+                self.assertIsNone(self._jeton(compte, self.BON))
+                self.assertEqual(
+                    self.client.get("/api/whoami/", headers={"Authorization": f"Token {ancien}"}).status_code, 401)
+                self.assertEqual(self._choisir(uid, jeton, "Encore-Autre-99").status_code, 400)  # une seule fois
+
+    def test_la_reponse_ne_revele_pas_si_le_compte_existe(self):
+        from django.core import mail
+
+        reponses = {self._demander(i).content for i in ("prof", "inconnu", "maman", "x@y.tg")}
+        self.assertEqual(len(reponses), 1)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_lien_faux_perime_ou_mot_de_passe_faible_refuses(self):
+        from datetime import datetime, timedelta
+        from unittest.mock import patch
+        from django.contrib.auth.tokens import PasswordResetTokenGenerator
+
+        self._demander("prof")
+        uid, jeton = self._lien()
+        self._demander("chef")
+        uid_chef, _ = self._lien()
+        self.assertEqual(self._choisir(uid, "faux", self.NOUVEAU).status_code, 400)
+        self.assertEqual(self._choisir("%%%", jeton, self.NOUVEAU).status_code, 400)
+        self.assertEqual(self._choisir(uid_chef, jeton, self.NOUVEAU).status_code, 400)  # lien d'un autre
+        self.assertEqual(self._choisir(uid, jeton, "12345678").status_code, 400)
+        with patch.object(PasswordResetTokenGenerator, "_now", return_value=datetime.now() + timedelta(minutes=61)):
+            self.assertEqual(self._choisir(uid, jeton, self.NOUVEAU).status_code, 400)
+        self.assertEqual(self._choisir(uid, jeton, self.NOUVEAU).status_code, 200)
+
+    def test_trois_demandes_par_heure_au_maximum(self):
+        from django.core import mail
+
+        for identifiant in ("prof", "prof@exemple.tg") * 4:
+            self._demander(identifiant)
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_le_lien_ne_mene_jamais_chez_un_pirate(self):
+        from django.core import mail
+
+        with self.settings(ALLOWED_HOSTS=["*"], PLATFORM_URL="https://ecole.example/app/"):
+            self._demander("prof", HTTP_HOST="pirate.example")
+        self.assertIn("https://ecole.example/app/#/nouveau", mail.outbox[-1].body)
+        self.assertNotIn("pirate", mail.outbox[-1].body)
+
+    def test_changer_son_adresse_exige_le_mot_de_passe(self):
+        from comptes.models import Utilisateur
+
+        entete = {"Authorization": "Token " + self._jeton("maman", self.BON)}
+        for mot_de_passe, email, attendu in (("faux", "m@x.tg", 400), (self.BON, "pas-un-email", 400), (self.BON, "m@x.tg", 200)):
+            reponse = self.client.put(
+                "/api/mon-email/", {"email": email, "mot_de_passe": mot_de_passe},
+                content_type="application/json", headers=entete,
+            )
+            self.assertEqual(reponse.status_code, attendu)
+        self.assertEqual(Utilisateur.objects.get(username="maman").email, "m@x.tg")
+
+    def test_secours_administrateur_au_deploiement(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from comptes.models import Administrateur, Enseignant
+
+        Administrateur.objects.create_user(username="admin", password=self.BON)
+        variables = {"ADMIN_PASSWORD": self.NOUVEAU, "DEMO_DATA": "False"}
+        with patch.dict(os.environ, {**variables, "REINITIALISER_ADMIN": "False"}):
+            call_command("initialiser_systeme", stdout=io.StringIO())
+        self.assertTrue(Administrateur.objects.get(username="admin").check_password(self.BON))
+        with patch.dict(os.environ, {**variables, "REINITIALISER_ADMIN": "True"}):
+            call_command("initialiser_systeme", stdout=io.StringIO())
+        self.assertTrue(Administrateur.objects.get(username="admin").check_password(self.NOUVEAU))
+        self.assertTrue(Enseignant.objects.get(username="prof").check_password(self.BON))
+
+
+class AlerteCompteTests(TestCase):
+    """Le titulaire est prevenu de tout changement de mot de passe ou d'adresse."""
+
+    BON = "Baobab-Lagune-4471"
+    NOUVEAU = "Rocher-Bleu-3141"
+
+    def setUp(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from comptes import alertes
+        from comptes.emails import envoyer_email_alerte_compte
+        from comptes.models import Administrateur, Enseignant, Parent
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        for remplacement in (
+            patch.object(alertes, "_en_arriere_plan", envoyer_email_alerte_compte),
+            patch.dict(os.environ, {"BREVO_API_KEY": "", "RESEND_API_KEY": ""}),
+        ):
+            remplacement.start()
+            self.addCleanup(remplacement.stop)
+        self.prof = Enseignant.objects.create_user(username="prof", password=self.BON, email="prof@exemple.tg")
+        self.parent = Parent.objects.create_user(username="maman", password=self.BON, email="maman@exemple.tg")
+        self.chef = Administrateur.objects.create_user(username="chef", password=self.BON)
+
+    def _envoi(self, utilisateur, methode, adresse, donnees):
+        from django.core import mail
+        from rest_framework.authtoken.models import Token
+
+        mail.outbox.clear()
+        jeton, _ = Token.objects.get_or_create(user=utilisateur)
+        with self.captureOnCommitCallbacks(execute=True):
+            reponse = getattr(self.client, methode)(adresse, donnees, content_type="application/json",
+                headers={"Authorization": f"Token {jeton.key}"})
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        return [(m.to[0], m.subject) for m in mail.outbox]
+
+    def test_mot_de_passe_change_par_soi_meme(self):
+        from django.core import mail
+
+        envois = self._envoi(self.prof, "post", "/api/mot-de-passe/", {"ancien": self.BON, "nouveau": self.NOUVEAU})
+        self.assertEqual(envois, [("prof@exemple.tg", "Votre mot de passe a été modifié")])
+        self.assertIn("Mot de passe oublié", mail.outbox[0].body)
+        self.assertNotIn(self.NOUVEAU, str(mail.outbox[0].message()))
+
+    def test_mot_de_passe_change_par_le_lien(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        envois = self._envoi(self.chef, "post", "/api/nouveau-mot-de-passe/", {
+            "uid": urlsafe_base64_encode(force_bytes(self.prof.pk)),
+            "jeton": default_token_generator.make_token(self.prof), "nouveau": self.NOUVEAU,
+        })
+        self.assertEqual(envois, [("prof@exemple.tg", "Votre mot de passe a été modifié")])
+
+    def test_adresse_changee_previent_l_ancienne(self):
+        envois = self._envoi(self.prof, "put", "/api/mon-email/", {"email": "autre@exemple.tg", "mot_de_passe": self.BON})
+        self.assertEqual(envois, [("prof@exemple.tg", "Votre adresse e-mail a été modifiée")])
+
+    def test_changement_par_l_administration(self):
+        for chemin, compte in (("enseignants", self.prof), ("parents", self.parent)):
+            with self.subTest(chemin):
+                adresse, ancienne = f"/api/{chemin}/{compte.pk}/", compte.email
+                self.assertEqual(self._envoi(self.chef, "patch", adresse, {"telephone": "90000000"}), [])
+                self.assertEqual(
+                    self._envoi(self.chef, "patch", adresse, {"password": self.NOUVEAU}),
+                    [(ancienne, "Votre mot de passe a été modifié")])
+                self.assertEqual(
+                    self._envoi(self.chef, "patch", adresse, {"password": self.BON, "email": "pirate@exemple.tg"}),
+                    [(ancienne, "Votre compte a été modifié")])
+
+    def test_pas_de_fausse_alerte(self):
+        from django.core import mail
+        from comptes.models import Enseignant
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/api/token/", {"username": "prof", "password": self.BON})
+            Enseignant.objects.create_user(username="neuf", password=self.BON, email="neuf@exemple.tg")
+            self.chef.set_password(self.NOUVEAU)  # aucune adresse connue
+            self.chef.save()
+            demo = Enseignant.objects.create_user(username="d", password=self.BON, email="d@magnificat-scolaire.tg")
+            demo.set_password(self.NOUVEAU)
+            demo.save()
+        self.assertEqual(mail.outbox, [])

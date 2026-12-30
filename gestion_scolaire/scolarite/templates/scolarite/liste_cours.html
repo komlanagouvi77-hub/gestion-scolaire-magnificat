@@ -51,7 +51,7 @@
             <td>{{ c.enseignant.get_full_name|default:c.enseignant.username }}</td>
             <td>{{ c.salle|default:"-" }}</td>
             <td>
-                <form method="post" action="{% url 'scolarite:supprimer_cours' c.id %}" style="display:inline;" onsubmit="return confirm('Supprimer ce creneau ?');">
+                <form method="post" action="{% url 'scolarite:supprimer_cours' c.id %}" style="display:inline;" data-confirmer="Supprimer ce creneau ?">
                     {% csrf_token %}
                     <button type="submit" style="background:none;border:none;color:var(--red-600);font-weight:600;font-size:0.83rem;cursor:pointer;padding:0.35rem 0.5rem;">Supprimer</button>
                 </form>

@@ -288,6 +288,11 @@ export default function GestionEnseignants({ token }) {
                   boxSizing: "border-box",
                 }}
               />
+              {idEnEdition ? (
+                <p style={{ margin: "0.35rem 0 0", fontSize: "0.78rem", lineHeight: 1.4, color: "#92400E" }}>
+                  Demande par téléphone ? Rappelez d'abord la personne au numéro de sa fiche.
+                </p>
+              ) : null}
             </div>
 
             <div className="mag-field" style={{ margin: 0 }}>

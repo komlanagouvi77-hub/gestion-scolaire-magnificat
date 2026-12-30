@@ -1,7 +1,7 @@
 // src/api.js
-// Petite couche d'acces a l'API REST Django (authentification par token,
-// stockage du token dans localStorage pour rester connecte apres un
-// rafraichissement de page).
+// Petite couche d'acces a l'API REST Django. Le vrai jeton est dans un cookie
+// protege que JavaScript ne peut pas lire ; ici, on ne garde que la marque
+// "cookie", qui dit au serveur de l'utiliser (voir config/jeton.py).
 // NB: ce fichier evite volontairement les templates litteraux (backticks)
 // et utilise la concatenation de chaines (+), pour eviter tout probleme
 // de copier-coller ou les backticks pourraient etre corrompus.
@@ -14,7 +14,12 @@ const CLE_UTILISATEUR = "magnificat_utilisateur";
 const CLE_ROLE = "magnificat_role";
 
 export function obtenirTokenStocke() {
-  return localStorage.getItem(CLE_TOKEN);
+  // Un jeton en clair laisse par une ancienne version est efface.
+  if (localStorage.getItem(CLE_TOKEN) !== "cookie") {
+    localStorage.removeItem(CLE_TOKEN);
+    return null;
+  }
+  return "cookie";
 }
 
 export function obtenirUtilisateurStocke() {
@@ -66,7 +71,7 @@ export async function connecter(utilisateur, motDePasse) {
   try {
     resp = await fetch(API_BASE + "/token/", {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Session": "cookie" },
       body: corps,
     });
   } catch (errReseau) {
@@ -96,6 +101,15 @@ export async function connecter(utilisateur, motDePasse) {
   }
   const donnees = await resp.json();
   return donnees.token;
+}
+
+// Annule le jeton sur le serveur. Hors connexion, il expire tout seul.
+export function fermerSessionServeur(token) {
+  return fetch(API_BASE + "/deconnexion/", {
+    method: "POST",
+    headers: { Authorization: "Token " + token },
+    keepalive: true,
+  }).catch(function () {});
 }
 
 async function requeteBrute(url, token, options) {
@@ -174,6 +188,38 @@ export function changerMotDePasse(token, ancien, nouveau) {
     body: JSON.stringify({ ancien: ancien, nouveau: nouveau }),
   });
 }
+
+export function modifierMonEmail(token, email, motDePasse) {
+  return requete("mon-email/", token, {
+    method: "PUT",
+    body: JSON.stringify({ email: email, mot_de_passe: motDePasse }),
+  });
+}
+
+async function envoyerSansConnexion(chemin, donnees) {
+  let resp;
+  try {
+    resp = await fetch(API_BASE + "/" + chemin, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(donnees),
+    });
+  } catch (errReseau) {
+    throw new Error("Erreur réseau : impossible de joindre le serveur. Vérifiez votre connexion.");
+  }
+  const corps = await resp.json().catch(function () { return null; });
+  if (!resp.ok) throw new Error(extraireMessageErreur(corps, "Erreur du serveur. Réessayez dans un instant."));
+  return corps;
+}
+
+export function demanderNouveauMotDePasse(identifiant) {
+  return envoyerSansConnexion("mot-de-passe-oublie/", { identifiant: identifiant });
+}
+
+export function choisirNouveauMotDePasse(uid, jeton, nouveau) {
+  return envoyerSansConnexion("nouveau-mot-de-passe/", { uid: uid, jeton: jeton, nouveau: nouveau });
+}
+
 export function telechargerSauvegarde(token) {
   const jour = new Date().toLocaleDateString("fr-CA");
   return telechargerFichierProtege(API_BASE + "/sauvegarde/", token, "magnificat_" + jour + ".json.gz");

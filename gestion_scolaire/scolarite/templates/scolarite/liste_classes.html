@@ -55,7 +55,7 @@
             <td style="text-align:center;">{{ classe.nb_eleves }}</td>
             <td>
                 <a href="{% url 'scolarite:modifier_classe' classe.id %}" class="mag-btn-lien">Modifier →</a>
-                <form method="post" action="{% url 'scolarite:supprimer_classe' classe.id %}" style="display:inline;" onsubmit="return confirm('Supprimer la classe {{ classe.nom }} ?');">
+                <form method="post" action="{% url 'scolarite:supprimer_classe' classe.id %}" style="display:inline;" data-confirmer="Supprimer la classe {{ classe.nom }} ?">
                     {% csrf_token %}
                     <button type="submit" style="background:none;border:none;color:var(--red-600);font-weight:600;font-size:0.83rem;cursor:pointer;padding:0.35rem 0.5rem;">Supprimer</button>
                 </form>

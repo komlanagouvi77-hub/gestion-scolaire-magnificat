@@ -177,7 +177,7 @@ def _envoyer_email_html(gabarit, contexte, sujet, texte_brut, destinataire):
                 "Le plan gratuit de Render bloque les connexions SMTP sortantes (port 587). "
                 "L'envoi direct fonctionne en local sur votre PC ou via une clé API gratuite Brevo/Resend en HTTPS."
             )
-        logger.exception("Échec de l'envoi d'un email de demande d'accès à %s : %s", destinataire, msg_err)
+        logger.exception("Échec de l'envoi d'un email à %s : %s", destinataire, msg_err)
         return False, msg_err
 
 
@@ -224,4 +224,46 @@ def envoyer_email_demande_refusee(demande):
         "Votre demande d'accès - Complexe Scolaire Magnificat",
         texte_brut,
         demande.email,
+    )
+
+
+def envoyer_email_mot_de_passe_oublie(utilisateur, lien):
+    prenom = utilisateur.first_name or utilisateur.username
+    texte_brut = (
+        f"Bonjour {prenom},\n\n"
+        f"Vous avez demandé un nouveau mot de passe pour le compte {utilisateur.username}.\n"
+        f"Ouvrez ce lien pour le choisir (valable une heure, une seule fois) :\n{lien}\n\n"
+        f"Si vous n'avez rien demandé, ignorez ce message : votre mot de passe reste le même."
+    )
+    return _envoyer_email_html(
+        "comptes/emails/mot_de_passe_oublie.html",
+        {"prenom": prenom, "username": utilisateur.username, "lien": lien, "couleur_bandeau": "#1E3A8A"},
+        "Choisir un nouveau mot de passe",
+        texte_brut,
+        utilisateur.email,
+    )
+
+
+def envoyer_email_alerte_compte(adresse, prenom, username, mot_de_passe, email, moment):
+    if mot_de_passe and email:
+        sujet, quoi = "Votre compte a été modifié", "Le mot de passe et l'adresse e-mail ont été modifiés"
+    elif email:
+        sujet, quoi = "Votre adresse e-mail a été modifiée", "L'adresse e-mail a été remplacée par une autre"
+    else:
+        sujet, quoi = "Votre mot de passe a été modifié", "Le mot de passe a été modifié"
+    conseil = "appelez l'école tout de suite : quelqu'un utilise peut-être votre compte."
+    if not email:  # si l'adresse a change, le lien partirait a la nouvelle
+        conseil = "choisissez vite un autre mot de passe avec « Mot de passe oublié ? », puis appelez l'école."
+    quand = f"{moment:%d/%m/%Y à %H:%M}"
+    return _envoyer_email_html(
+        "comptes/emails/alerte_compte.html",
+        {
+            "prenom": prenom, "username": username, "quoi": quoi, "quand": quand,
+            "conseil": conseil, "sujet": sujet, "couleur_bandeau": "#1E3A8A",
+        },
+        sujet,
+        f"Bonjour {prenom},\n\nCompte : {username}\n{quoi} le {quand} (heure de Lomé).\n\n"
+        f"Si c'est bien vous, ou si vous l'avez demandé à l'école, vous n'avez rien à faire.\n"
+        f"Sinon, {conseil}",
+        adresse,
     )

@@ -1,7 +1,10 @@
 from django.urls import include, path
+from django.utils.csp import CSP
+from django.views.decorators.csp import csp_override
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework import routers
 
+from comptes.mot_de_passe_oublie import choisir, demander, modifier_mon_email
 from comptes.views_api import (
     DemandeCongeViewSet,
     DemandeInscriptionViewSet,
@@ -9,6 +12,7 @@ from comptes.views_api import (
     ParentViewSet,
     changer_mot_de_passe,
     connexion_securisee_view,
+    deconnexion,
     identite_publique_ecole,
     parametres_ecole,
     qui_suis_je,
@@ -58,11 +62,30 @@ router.register(r"parents", ParentViewSet, basename="parent")
 router.register(r"demandes-acces", DemandeInscriptionViewSet, basename="demande-acces")
 router.register(r"conges", DemandeCongeViewSet, basename="conge")
 
+# Ces deux pages techniques chargent leur outil depuis cdn.jsdelivr.net.
+documentation = csp_override({
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF, CSP.UNSAFE_INLINE, "https://cdn.jsdelivr.net"],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE, "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+    "font-src": [CSP.SELF, "https://fonts.gstatic.com"],
+    "img-src": [CSP.SELF, "data:", "https://cdn.jsdelivr.net", "https://cdn.redoc.ly"],
+    "worker-src": [CSP.SELF, "blob:"],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+})
+
 urlpatterns = [
     # POST username/password ici -> recoit un token avec protection anti-brute-force
     path("token/", connexion_securisee_view, name="api_token_auth"),
     # Identite et role de l'utilisateur connecte (pour adapter le frontend)
     path("whoami/", qui_suis_je, name="qui_suis_je"),
+    # Annule le jeton sur le serveur
+    path("deconnexion/", deconnexion, name="api_deconnexion"),
+    # Mot de passe oublie (sans connexion), et adresse e-mail qui recoit le lien
+    path("mot-de-passe-oublie/", demander, name="mot_de_passe_oublie"),
+    path("nouveau-mot-de-passe/", choisir, name="nouveau_mot_de_passe"),
+    path("mon-email/", modifier_mon_email, name="mon_email"),
     # Changement de son propre mot de passe (tous les roles)
     path("mot-de-passe/", changer_mot_de_passe, name="changer_mot_de_passe"),
     # Copie complete des donnees de l'ecole (Administrateur)
@@ -91,8 +114,8 @@ urlpatterns = [
     path("classes/<int:classe_id>/exporter-csv/", exporter_classe_csv, name="exporter_classe_csv"),
     # Documentation interactive de l'API
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
-    path("redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
+    path("docs/", documentation(SpectacularSwaggerView.as_view(url_name="schema")), name="swagger-ui"),
+    path("redoc/", documentation(SpectacularRedocView.as_view(url_name="schema")), name="redoc"),
     path("", include(router.urls)),
 ]
 

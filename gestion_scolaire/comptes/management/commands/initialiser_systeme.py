@@ -75,7 +75,9 @@ class Command(BaseCommand):
         admin_expose = next((u for u in exposes if u.username == "admin"), None)
         aucun_admin = not Administrateur.objects.exists()
 
-        if admin_expose:
+        if config("REINITIALISER_ADMIN", default="False") == "True":
+            self._secourir_admin()
+        elif admin_expose:
             admin_expose.set_password(self._mot_de_passe_admin(obligatoire=True))
             admin_expose.save()
             self.stdout.write(self.style.SUCCESS("Compte admin : mot de passe public remplace par ADMIN_PASSWORD."))
@@ -100,12 +102,27 @@ class Command(BaseCommand):
         # Coupe aussi les sessions deja ouvertes avec ces comptes.
         Token.objects.filter(user__in=exposes).delete()
 
+    def _secourir_admin(self):
+        """Dernier recours : l'administrateur a perdu son mot de passe et n'a pas acces a son e-mail."""
+        mot_de_passe = self._mot_de_passe_admin(obligatoire=True)
+        admin = Administrateur.objects.filter(username="admin").first()
+        if admin is None:
+            admin = Administrateur(username="admin", is_staff=True, is_superuser=True)
+        admin.is_active = True
+        admin.set_password(mot_de_passe)
+        admin.save()
+        Token.objects.filter(user=admin).delete()
+        self.stdout.write(self.style.WARNING(
+            "Compte admin : mot de passe remplace par ADMIN_PASSWORD. "
+            "Supprimez maintenant REINITIALISER_ADMIN, sinon il sera remplace a chaque deploiement."
+        ))
+
     def _mot_de_passe_admin(self, obligatoire):
         mot_de_passe = config("ADMIN_PASSWORD", default="").strip()
         if not mot_de_passe:
             if obligatoire:
                 raise CommandError(
-                    "Deploiement arrete : le compte admin utilise encore le mot de passe publie sur GitHub. "
+                    "Deploiement arrete : le compte admin a besoin d'un nouveau mot de passe. "
                     "Ajoutez la variable ADMIN_PASSWORD (Render > Environment) puis redeployez."
                 )
             return ""

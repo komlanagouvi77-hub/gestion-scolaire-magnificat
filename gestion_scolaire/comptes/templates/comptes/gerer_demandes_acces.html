@@ -34,13 +34,13 @@
             <p style="font-size:0.78rem;color:var(--ink-600);margin:0.2rem 0;">Reçue le {{ demande.date_demande|date:"d/m/Y à H:i" }}</p>
         </div>
         <div style="display:flex;gap:0.6rem;flex-shrink:0;">
-            <form method="post" onsubmit="return confirm('Approuver cette demande et creer le compte ?');">
+            <form method="post" data-confirmer="Approuver cette demande et creer le compte ?">
                 {% csrf_token %}
                 <input type="hidden" name="demande_id" value="{{ demande.id }}">
                 <input type="hidden" name="action" value="approuver">
                 <button type="submit" style="background:var(--green-600);color:#fff;border:none;padding:0.5rem 1.1rem;border-radius:6px;font-weight:600;cursor:pointer;">Approuver</button>
             </form>
-            <form method="post" onsubmit="return confirm('Refuser cette demande ?');">
+            <form method="post" data-confirmer="Refuser cette demande ?">
                 {% csrf_token %}
                 <input type="hidden" name="demande_id" value="{{ demande.id }}">
                 <input type="hidden" name="action" value="refuser">

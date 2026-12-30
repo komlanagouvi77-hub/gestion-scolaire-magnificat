@@ -196,7 +196,7 @@ function magnificat_connect_admin_page() {
                 resDiv.style.backgroundColor = '#F0FDF4';
                 resDiv.style.color = '#166534';
                 resDiv.style.border = '1px solid #86EFAC';
-                resDiv.innerHTML = "<strong>Connexion active et opérationnelle !</strong><br>" +
+                resDiv.innerText = "Connexion active et opérationnelle !\n" +
                     "Établissement : " + (json.nom_ecole || "Complexe Magnificat") + " — " +
                     "Année scolaire : " + (json.annee_scolaire || "Active") + " — " +
                     "Temps de réponse : " + latence + " ms.";

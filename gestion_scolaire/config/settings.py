@@ -3,6 +3,7 @@ Django settings for config project.
 """
 from pathlib import Path
 
+from django.utils.csp import CSP
 from decouple import Config, RepositoryEmpty, RepositoryEnv
 
 from config.base_donnees import configurer_base
@@ -66,9 +67,6 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 if RENDER_EXTERNAL_HOSTNAME:
     CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
-if not DEBUG or RENDER_EXTERNAL_HOSTNAME:
-    if 'https://*.onrender.com' not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.extend(['https://*.onrender.com', 'https://gestion-scolaire-magnificat.onrender.com'])
 
 
 INSTALLED_APPS = [
@@ -94,12 +92,19 @@ INSTALLED_APPS = [
 
 AUTH_USER_MODEL = 'comptes.Utilisateur'
 
+# Verification habituelle de Django + blocage apres 5 mots de passe faux.
+PASSWORD_RESET_TIMEOUT = 3600  # lien "mot de passe oublie" : une heure
+AUTHENTICATION_BACKENDS = [
+    'comptes.tentatives.BlocageBackend',
+]
+
 LOGIN_URL = 'comptes:login'
 LOGIN_REDIRECT_URL = 'comptes:apres_connexion'
 LOGOUT_REDIRECT_URL = 'comptes:login'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # sert les fichiers statiques en production
     'corsheaders.middleware.CorsMiddleware',  # doit venir avant CommonMiddleware
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -122,7 +127,25 @@ CORS_ALLOWED_ORIGINS = [
     for origine in config('DJANGO_CORS_ALLOWED_ORIGINS', default='http://localhost:5173,http://127.0.0.1:5173').split(',')
     if origine.strip()
 ]
-CORS_ALLOW_CREDENTIALS = True
+# Les autres sites (vitrine WordPress) ne lisent que les donnees publiques :
+# jamais avec les cookies de la personne connectee.
+CORS_ALLOW_CREDENTIALS = False
+
+# Barriere contre l'injection de code (XSS) : le navigateur n'execute que les
+# scripts livres par ce serveur, jamais du code glisse dans un texte ou un lien.
+SECURE_CSP = {
+    'default-src': [CSP.SELF],
+    'script-src': [CSP.SELF, CSP.NONCE],
+    'style-src': [CSP.SELF, CSP.UNSAFE_INLINE, 'https://fonts.googleapis.com'],
+    'font-src': [CSP.SELF, 'https://fonts.gstatic.com', 'data:'],
+    'img-src': [CSP.SELF, 'data:', 'blob:'],
+    'connect-src': [CSP.SELF],
+    'frame-src': [CSP.SELF, 'blob:'],  # apercu des bulletins et recus PDF
+    'object-src': [CSP.NONE],
+    'base-uri': [CSP.SELF],
+    'form-action': [CSP.SELF],
+    'frame-ancestors': [CSP.NONE],
+}
 
 ROOT_URLCONF = 'config.urls'
 
@@ -134,6 +157,7 @@ TEMPLATES = [
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.request',
+                'django.template.context_processors.csp',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
@@ -260,7 +284,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'config.api_urls.custom_api_exception_handler',
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'config.jeton.JetonAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
@@ -316,11 +340,14 @@ LOGGING = {
 
 
 if not DEBUG:
+    # Pages de test de l'API reservees au developpement.
+    REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = ['rest_framework.renderers.JSONRenderer']
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = 'DENY'
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    CSRF_COOKIE_HTTPONLY = True
     SECURE_SSL_REDIRECT = config('DJANGO_SECURE_SSL_REDIRECT', default='True') == 'True'
     # Sans ceci, SECURE_SSL_REDIRECT provoque une boucle de redirection
     # infinie derriere Render (ou tout hebergeur similaire) : le proxy

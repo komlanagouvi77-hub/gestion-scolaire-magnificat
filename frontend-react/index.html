@@ -22,17 +22,5 @@
 <body>
   <div id="racine-react"></div>
   <script type="module" src="/src/main.jsx"></script>
-  <script>
-    // Enregistre le service worker sous /app/ (et non /static/frontend/,
-    // ou vivent physiquement les fichiers compiles) afin que sa portee
-    // couvre la veritable URL de l'application que l'utilisateur installe
-    // et visite. Voir config/urls.py : servir_service_worker sert le
-    // meme fichier compile a cette URL, avec le bon type MIME.
-    if ("serviceWorker" in navigator && location.pathname.indexOf("/app/") === 0) {
-      window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(function () {});
-      });
-    }
-  </script>
 </body>
 </html>

@@ -32,7 +32,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.NOTICE(f"\nEnvoi de l'email officiel HTML avec logo a {destinataire}..."))
 
         sujet = "Notification Officielle - Plateforme Numérique Opérationnelle - Complexe Scolaire Magnificat"
-        platform_url = getattr(settings, "PLATFORM_URL", "https://gestion-scolaire-magnificat.onrender.com/app/")
+        platform_url = getattr(settings, "PLATFORM_URL", "https://gestion-scolaire-magnificat-vcov.onrender.com/app/")
         texte_brut = (
             "Bonjour,\n\n"
             "Felicitations ! Le service d'envoi d'emails et de messagerie officielle du Complexe Scolaire Magnificat "
